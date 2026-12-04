@@ -7,7 +7,7 @@ cd smarthus-panel
 git remote add upstream https://github.com/Keralots/TouchDeck.git
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install platformio==6.1.18
+python -m pip install platformio==6.1.19
 pio run -e jc3248w535
 ```
 Do not run concurrent builds in one checkout. The toolchain is selected in platformio.ini. The build artifact is .pio/build/jc3248w535/firmware.bin. Record commit SHA, size and SHA256. The initial build must be tested on a Mac and CI; compatibility is not yet verified.
