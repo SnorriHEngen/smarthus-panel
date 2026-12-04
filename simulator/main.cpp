@@ -35,7 +35,10 @@ void read_pointer(lv_indev_t*, lv_indev_data_t* data) {
 MockRoom model;
 smarthus::RoomView view(model);
 }
-int main() {
+int main(int argc, char** argv) {
+    const bool smoke = argc == 2 && std::strcmp(argv[1], "--smoke-test") == 0;
+    if (argc > 1 && !smoke) return 2;
+    if (smoke) SDL_setenv("SDL_VIDEODRIVER", "dummy", 1);
     if (SDL_Init(SDL_INIT_VIDEO) != 0) { std::fprintf(stderr, "%s\n", SDL_GetError()); return 1; }
     auto* window = SDL_CreateWindow("Smarthus Panel", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, width, height, 0);
     renderer = window ? SDL_CreateRenderer(window, -1, 0) : nullptr;
@@ -52,6 +55,24 @@ int main() {
     lv_indev_set_type(pointer, LV_INDEV_TYPE_POINTER);
     lv_indev_set_read_cb(pointer, read_pointer);
     view.mount(lv_screen_active());
+    if (smoke) {
+        lv_refr_now(display);
+        auto click = [&](int x, int y) {
+            mouse_x=x; mouse_y=y; pressed=true; lv_indev_read(pointer);
+            pressed=false; lv_indev_read(pointer); lv_refr_now(display);
+        };
+        click(86,108);
+        bool ok = !model.light(0).on;
+        click(86,108);
+        ok = ok && model.light(0).on;
+        click(86,188);
+        ok = ok && model.light(0).brightness >= 40 && model.light(0).brightness <= 60;
+        auto* surface = SDL_CreateRGBSurfaceWithFormatFrom(pixels.data(), width, height, 32, width*4, SDL_PIXELFORMAT_XRGB8888);
+        ok = surface && SDL_SaveBMP(surface, "panel-smoke.bmp") == 0 && ok;
+        if(surface) SDL_FreeSurface(surface);
+        lv_deinit(); SDL_DestroyTexture(texture); SDL_DestroyRenderer(renderer); SDL_DestroyWindow(window); SDL_Quit();
+        return ok ? 0 : 1;
+    }
     bool running = true;
     while (running) {
         SDL_Event event;
