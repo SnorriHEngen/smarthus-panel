@@ -1,6 +1,7 @@
 // Guition JC3248W535 deck UI. See deck_ui.h for the threading contract.
 #include "deck_ui_int.h"
 #include "smarthus/room_view.h"
+#include "smarthus/living_view.h"
 #include "deck_ha.h"
 #include <src/misc/lv_anim_private.h>  // lv_anim_enable_vsync_mode
 #include <src/core/lv_refr_private.h>     // snapBand
@@ -438,6 +439,39 @@ static PreviewRoom previewModel;
 static smarthus::RoomView previewView(previewModel);
 static lv_obj_t* previewRoot = nullptr;
 static int previewPage = -1;
+static smarthus::LivingView livingPreview;
+static int livingPage = -1;
+static String livingIds[5];
+static uint32_t livingSentAt=0;
+static void livingSend(int kind,int i,int value) {
+  if(i<0 || i>=(kind==0?3:2)) return;
+  const String& id=livingIds[kind==0?i:i+3];
+  deck::HaEntity e;
+  if(!deck::haGetEntity(id,e)||!e.known||e.state=="unavailable"||e.state=="unknown") return;
+  livingSentAt=millis();
+  if(kind==0) {
+    deck::haCallService("light",value?"turn_on":"turn_off",id,value?String("{\"brightness_pct\":")+value+"}":"{}");
+  } else if(kind==1) {
+    float t=value/2.0f;
+    if((!isnan(e.tempMin)&&t<e.tempMin)||(!isnan(e.tempMax)&&t>e.tempMax))return;
+    deck::haCallService("climate","set_temperature",id,String("{\"temperature\":")+String(t,1)+"}");
+  } else {
+    if(value && (","+e.hvacModes+",").indexOf(",heat,")<0)return;
+    deck::haCallService("climate","set_hvac_mode",id,value?"{\"hvac_mode\":\"heat\"}":"{\"hvac_mode\":\"off\"}");
+  }
+}
+static void livingSync() {
+  if(livingPage<0||!livingIds[0].length()||touchIsDown()||millis()-livingSentAt<800)return;
+  int l[3],t[2];bool en[2];
+  for(int i=0;i<5;i++){
+    deck::HaEntity e;
+    if(!deck::haGetEntity(livingIds[i],e)||!e.known||e.state=="unavailable"||e.state=="unknown")return;
+    if(i<3)l[i]=e.state=="on"?(e.brightness<0?100:std::max(1,(e.brightness*100+127)/255)):0;
+    else {if(isnan(e.target))return;t[i-3]=int(e.target*2+0.5f);en[i-3]=e.state!="off";}
+  }
+  livingPreview.sync(l,t,en);
+}
+
 static uint32_t previewVersion = 0;
 
 void addTilesPage(const PageDef& def, int page, bool parked) {
@@ -508,6 +542,20 @@ void addTilesPage(const PageDef& def, int page, bool parked) {
 
   p.snap = parked ? nullptr : lv_draw_buf_create(w, h, LV_COLOR_FORMAT_RGB565, 0);
   p.stale = true;
+  if (livingPage < 0 && !parked && w == 320 && h == 480 &&
+      (def.name == "Living Preview" || def.name == "Smarthus Preview") &&
+      def.when.kind == WHEN_ALWAYS && def.frames.empty()) {
+    auto* overlay = lv_obj_create(p.root);
+    lv_obj_remove_style_all(overlay);
+    lv_obj_set_size(overlay,w,h);
+    lv_obj_set_pos(overlay,0,0);
+    lv_obj_set_style_bg_opa(overlay,LV_OPA_COVER,0);
+    for(auto& id:livingIds)id="";
+    if(def.tiles.size()==5){bool valid=true;for(int i=0;i<5;i++)if(!def.tiles[i].entity.startsWith(i<3?"light.":"climate."))valid=false;
+      if(valid){for(int i=0;i<5;i++)livingIds[i]=def.tiles[i].entity;livingPreview.connect(livingSend);}}
+    livingPreview.mount(overlay);
+    livingPage=page;
+  }
   if (!previewRoot && !parked && w == 480 && h == 320 &&
       def.name == "Smarthus Preview" && def.tiles.size() == 3 &&
       def.when.kind == WHEN_ALWAYS && def.frames.empty() && s_theme != THEME_GLASS) {
@@ -731,6 +779,7 @@ void destroyPages(bool keepGlass = false) {
       c.buffer = p.glass;
       p.glass = nullptr;
     }
+    if (i == livingPage) { livingPreview.unmount(); livingPage=-1; }
     if (i == previewPage) { previewRoot = nullptr; previewPage = -1; }
     if (s_pages[i].root) lv_obj_delete(s_pages[i].root);
     if (s_pages[i].snap) lv_draw_buf_destroy(s_pages[i].snap);
@@ -777,6 +826,7 @@ void syncSwipeZones() {
                 (int16_t)(t.y2 - root.y1), !vol};
     }
   }
+  if (a == livingPage) { n=1; z[0]={12,76,308,434,true}; }
   if (a == previewPage && previewRoot) {
     n=3;
     for(int i=0;i<3;++i) z[i]={(int16_t)(26+154*i),170,(int16_t)(146+154*i),206,true};
@@ -1555,6 +1605,7 @@ void frameCatchUp() {
   s_frameSync = true;
   updateHeaders();
   haSync();
+  livingSync();
   if (previewRoot && previewVersion != deck::haStoreVersion()) {
     previewVersion=deck::haStoreVersion();
     previewView.refresh();
@@ -1770,8 +1821,19 @@ void sparkTick() {
 
 }  // namespace deckui
 
+static int directSwipeTarget = -1;
+
 void deckTick() {
   if (!s_disp) return;
+
+  portENTER_CRITICAL(&s_mux);
+  const int directTarget = directSwipeTarget;
+  directSwipeTarget = -1;
+  portEXIT_CRITICAL(&s_mux);
+  if (directTarget >= 0) {
+    switchTo(directTarget);
+    releaseSwipe();
+  }
 
   int8_t landing;
   if (compTakeLanding(&landing)) {
@@ -1857,6 +1919,7 @@ void deckTick() {
   qpUpdateStatus(false);
   qpCheckLayout();
   haSync();
+  livingSync();
   httpSync();
   printerSync();
   lap(PP_OTHER);
@@ -2458,6 +2521,15 @@ bool uiTryBeginSwipe(int dir, bool vertical, Src& a, Src& b, int& startOff, int&
 }
 
 void uiSwipeAborted() { releaseSwipe(); }
+
+void uiFinishDirectSwipe(bool commit) {
+  portENTER_CRITICAL(&s_mux);
+  if (sh.owned && sh.gesture == Shared::GEST_PAGE) {
+    if (commit) directSwipeTarget = sh.target;
+    else sh.owned = false;
+  }
+  portEXIT_CRITICAL(&s_mux);
+}
 
 bool uiSwipeOwnsTouch() {
   portENTER_CRITICAL(&s_mux);
