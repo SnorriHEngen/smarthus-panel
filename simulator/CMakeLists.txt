@@ -23,3 +23,6 @@ endif()
 enable_testing()
 add_executable(room_model_test model_test.cpp)
 add_test(NAME room_model COMMAND room_model_test)
+
+add_test(NAME room_ui COMMAND smarthus_sim --smoke-test)
+set_tests_properties(room_ui PROPERTIES TIMEOUT 30)
