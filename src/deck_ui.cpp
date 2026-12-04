@@ -512,8 +512,8 @@ void addTilesPage(const PageDef& def, int page, bool parked) {
   p.snap = parked ? nullptr : lv_draw_buf_create(w, h, LV_COLOR_FORMAT_RGB565, 0);
   p.stale = true;
   if (livingPage < 0 && !parked && w == 320 && h == 480 &&
-      def.name == "Living Preview" && def.when.kind == WHEN_ALWAYS &&
-      def.frames.empty() && s_theme != THEME_GLASS) {
+      (def.name == "Living Preview" || def.name == "Smarthus Preview") &&
+      def.when.kind == WHEN_ALWAYS && def.frames.empty()) {
     auto* overlay = lv_obj_create(p.root);
     lv_obj_remove_style_all(overlay);
     lv_obj_set_size(overlay,w,h);
