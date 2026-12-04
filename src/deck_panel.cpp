@@ -2000,7 +2000,7 @@ void panelSetPager(int count, int active, int vCount, int vActive) {
 
 void compDrag(int off) {
   portENTER_CRITICAL(&s_mux);
-  if (s.mode == COMP_DRAG) s.off = off;
+  if (s.mode == COMP_DRAG && s.kind == KIND_PANEL) s.off = off;
   portEXIT_CRITICAL(&s_mux);
   if (s_task) xTaskNotifyGive(s_task);
 }
@@ -2012,7 +2012,7 @@ void compRelease(int toOff, uint32_t durMs, int8_t landing) {
     s.fromOff = s.off;
     s.toOff = toOff;
     s.t0 = esp_timer_get_time();
-    s.durUs = durMs ? durMs * 1000u : 1u;
+    s.durUs = s.kind == KIND_PANEL && durMs ? durMs * 1000u : 1u;
     s.landing = landing;
   }
   portEXIT_CRITICAL(&s_mux);
