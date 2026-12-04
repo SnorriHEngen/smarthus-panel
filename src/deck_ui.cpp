@@ -1821,8 +1821,19 @@ void sparkTick() {
 
 }  // namespace deckui
 
+static int directSwipeTarget = -1;
+
 void deckTick() {
   if (!s_disp) return;
+
+  portENTER_CRITICAL(&s_mux);
+  const int directTarget = directSwipeTarget;
+  directSwipeTarget = -1;
+  portEXIT_CRITICAL(&s_mux);
+  if (directTarget >= 0) {
+    switchTo(directTarget);
+    releaseSwipe();
+  }
 
   int8_t landing;
   if (compTakeLanding(&landing)) {
@@ -2510,6 +2521,15 @@ bool uiTryBeginSwipe(int dir, bool vertical, Src& a, Src& b, int& startOff, int&
 }
 
 void uiSwipeAborted() { releaseSwipe(); }
+
+void uiFinishDirectSwipe(bool commit) {
+  portENTER_CRITICAL(&s_mux);
+  if (sh.owned && sh.gesture == Shared::GEST_PAGE) {
+    if (commit) directSwipeTarget = sh.target;
+    else sh.owned = false;
+  }
+  portEXIT_CRITICAL(&s_mux);
+}
 
 bool uiSwipeOwnsTouch() {
   portENTER_CRITICAL(&s_mux);
