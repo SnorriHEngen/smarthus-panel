@@ -75,7 +75,8 @@ class LivingView {
     lv_obj_set_pos(o,0,0);lv_obj_set_style_line_width(o,3,0);
     lv_obj_set_style_line_color(o,lv_color_hex(color),0);
     lv_obj_set_style_line_rounded(o,true,0);
-    lv_obj_remove_flag(o,LV_OBJ_FLAG_CLICKABLE|LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_remove_flag(o,LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_remove_flag(o,LV_OBJ_FLAG_SCROLLABLE);
   }
   void shape(lv_obj_t* p,int x,int y,int w,int h,unsigned color,int radius=0,bool outline=false){
     auto* o=lv_obj_create(p);lv_obj_remove_style_all(o);
@@ -84,7 +85,8 @@ class LivingView {
     lv_obj_set_style_bg_color(o,lv_color_hex(color),0);
     lv_obj_set_style_bg_opa(o,outline?LV_OPA_TRANSP:LV_OPA_COVER,0);
     if(outline){lv_obj_set_style_border_width(o,3,0);lv_obj_set_style_border_color(o,lv_color_hex(color),0);}
-    lv_obj_remove_flag(o,LV_OBJ_FLAG_CLICKABLE|LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_remove_flag(o,LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_remove_flag(o,LV_OBJ_FLAG_SCROLLABLE);
   }
   void lightIcon(lv_obj_t* p,int i,bool on){
     const unsigned c=on?0xeeeeee:0x626262;
