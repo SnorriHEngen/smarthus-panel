@@ -11,3 +11,5 @@
 - I: Security review, network isolation, staged fleet rollout.
 
 Each phase requires evidence before claiming completion. No production rollout from CI until explicitly approved.
+
+Future optional live simulator mode: separate explicitly selected HA adapter, mock remains default, credentials outside Git, no live calls in automated tests. Not implemented. Firmware integration of the portable room view remains pending.
