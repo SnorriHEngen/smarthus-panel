@@ -147,6 +147,7 @@ namespace deck {
 bool uiTryBeginSwipe(int dir, bool vertical, Src& a, Src& b, int& startOff, int& idxA);
 // The compositor refused the drag after a uiTryBegin*() call succeeded.
 void uiSwipeAborted();
+void uiFinishDirectSwipe(bool commit);
 // Touch task: true when a swipe on the pages is never a tap, even with no
 // page that way (pages shown, no panel, card or editor over them).
 bool uiSwipeOwnsTouch();
