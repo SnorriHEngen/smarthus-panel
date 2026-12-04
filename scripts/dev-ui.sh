@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+if [[ -f .venv/bin/activate ]]; then source .venv/bin/activate; fi
+cmake -S simulator -B simulator/build -G Ninja
+cmake --build simulator/build --parallel "${JOBS:-4}"
+case "${1:-run}" in
+ test) ctest --test-dir simulator/build --output-on-failure ;;
+ run) cd simulator/build; exec ./smarthus_sim ;;
+ *) echo "Usage: bash scripts/dev-ui.sh [run|test]" >&2; exit 2 ;;
+esac

@@ -1,5 +1,7 @@
 // Guition JC3248W535 deck UI. See deck_ui.h for the threading contract.
 #include "deck_ui_int.h"
+#include "smarthus/room_view.h"
+#include "deck_ha.h"
 #include <src/misc/lv_anim_private.h>  // lv_anim_enable_vsync_mode
 #include <src/core/lv_refr_private.h>     // snapBand
 #include <src/display/lv_display_private.h>
@@ -414,6 +416,30 @@ void onGridHold(lv_event_t* e) {
 }
 
 // parked: a "when" page that is not shown now, built so it can show at once.
+// Explicit opt-in preview page; ordinary pages retain upstream behavior.
+class PreviewRoom final : public smarthus::RoomModel {
+public:
+  String ids[3], names[3];
+  smarthus::Light light(std::size_t i) const override {
+    deck::HaEntity e;
+    const bool known = deck::haGetEntity(ids[i], e) && e.known;
+    return {names[i].c_str(), known && e.state == "on",
+      known && e.state == "on" && e.brightness >= 0 ? (e.brightness * 100 + 127) / 255 : 0};
+  }
+  void toggle(std::size_t i) override {
+    deck::haCallService("light", "toggle", ids[i], "{}");
+  }
+  void dim(std::size_t i, int p) override {
+    if (p <= 0) deck::haCallService("light", "turn_off", ids[i], "{}");
+    else deck::haCallService("light", "turn_on", ids[i], String("{\"brightness_pct\":") + p + "}");
+  }
+};
+static PreviewRoom previewModel;
+static smarthus::RoomView previewView(previewModel);
+static lv_obj_t* previewRoot = nullptr;
+static int previewPage = -1;
+static uint32_t previewVersion = 0;
+
 void addTilesPage(const PageDef& def, int page, bool parked) {
   const int w = logicalW(), h = logicalH();
   const int orient = w > h ? ORIENT_LANDSCAPE : ORIENT_PORTRAIT;
@@ -482,6 +508,30 @@ void addTilesPage(const PageDef& def, int page, bool parked) {
 
   p.snap = parked ? nullptr : lv_draw_buf_create(w, h, LV_COLOR_FORMAT_RGB565, 0);
   p.stale = true;
+  if (!previewRoot && !parked && w == 480 && h == 320 &&
+      def.name == "Smarthus Preview" && def.tiles.size() == 3 &&
+      def.when.kind == WHEN_ALWAYS && def.frames.empty() && s_theme != THEME_GLASS) {
+    bool valid = true;
+    for (const auto& tile : def.tiles) {
+      if (!tile.entity.startsWith("light.") || tile.confirm != CONFIRM_NONE ||
+          tile.when.kind != WHEN_ALWAYS || (tile.type != TILE_TOGGLE && tile.type != TILE_SLIDER)) valid = false;
+    }
+    if (valid) {
+      for (int i=0;i<3;++i) {
+        previewModel.ids[i]=def.tiles[i].entity;
+        previewModel.names[i]=def.tiles[i].label.length() ? def.tiles[i].label : String("Light ") + (i+1);
+      }
+      previewRoot=lv_obj_create(p.root);
+      lv_obj_remove_style_all(previewRoot);
+      lv_obj_remove_flag(previewRoot, LV_OBJ_FLAG_SCROLLABLE);
+      lv_obj_set_size(previewRoot,w,h);
+      lv_obj_set_pos(previewRoot,0,0);
+      lv_obj_set_style_bg_opa(previewRoot,LV_OPA_COVER,0);
+      previewView.mount(previewRoot);
+      previewPage=page;
+      previewVersion=deck::haStoreVersion();
+    }
+  }
 }
 
 // The page's built tiles take the cells its "when" conditions give them now.
@@ -681,6 +731,7 @@ void destroyPages(bool keepGlass = false) {
       c.buffer = p.glass;
       p.glass = nullptr;
     }
+    if (i == previewPage) { previewRoot = nullptr; previewPage = -1; }
     if (s_pages[i].root) lv_obj_delete(s_pages[i].root);
     if (s_pages[i].snap) lv_draw_buf_destroy(s_pages[i].snap);
     if (s_pages[i].glass) lv_draw_buf_destroy(s_pages[i].glass);
@@ -725,6 +776,10 @@ void syncSwipeZones() {
       z[n++] = {(int16_t)(t.x1 - root.x1), (int16_t)(t.y1 - root.y1), (int16_t)(t.x2 - root.x1),
                 (int16_t)(t.y2 - root.y1), !vol};
     }
+  }
+  if (a == previewPage && previewRoot) {
+    n=3;
+    for(int i=0;i<3;++i) z[i]={(int16_t)(26+154*i),170,(int16_t)(146+154*i),206,true};
   }
   portENTER_CRITICAL(&s_mux);
   memcpy(sh.zones, z, sizeof(Shared::Zone) * n);
@@ -1500,6 +1555,11 @@ void frameCatchUp() {
   s_frameSync = true;
   updateHeaders();
   haSync();
+  if (previewRoot && previewVersion != deck::haStoreVersion()) {
+    previewVersion=deck::haStoreVersion();
+    previewView.refresh();
+    s_pages[previewPage].stale=true;
+  }
   httpSync();
   printerSync();
   whenSync();
