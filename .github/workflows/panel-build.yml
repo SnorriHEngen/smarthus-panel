@@ -1,0 +1,31 @@
+name: Panel build
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install platformio==6.1.18
+      - run: pio run -e jc3248w535
+      - name: Verify OTA slot size and checksum
+        run: |
+          cd .pio/build/jc3248w535
+          test "$(stat -c%s firmware.bin)" -le $((0x640000))
+          sha256sum firmware.bin > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: guition-firmware-${{ github.sha }}
+          path: |
+            .pio/build/jc3248w535/firmware.bin
+            .pio/build/jc3248w535/SHA256SUMS.txt
+          if-no-files-found: error
