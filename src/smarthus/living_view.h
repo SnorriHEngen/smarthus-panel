@@ -32,6 +32,7 @@ class LivingView {
     auto* o=panel(x,y,w,h,active?0x54432d:0x242826); auto* l=label(o,s,0,0,active?0xedc48c:0xf2eee6); lv_obj_center(l); bind(o,code);
   }
   void toggle(int i) { if(levels[i]) {last[i]=levels[i];levels[i]=0;} else levels[i]=last[i]?last[i]:75; }
+  static void deferredRender(void* p){auto* v=static_cast<LivingView*>(p);if(v->root)v->render();}
   void act(int c,lv_event_t* e) {
     if(c>=20&&c<23) {
       int i=c-20; levels[i]=lv_slider_get_value(static_cast<lv_obj_t*>(lv_event_get_target(e)));
@@ -50,7 +51,7 @@ class LivingView {
     else if(c==44)enabled[source]=!enabled[source];
     else if(c==45)fan=(fan+1)%5;
     // Rebuild after the input event has returned.
-    lv_async_call([](void* p){static_cast<LivingView*>(p)->render();},this);
+    lv_async_call(deferredRender,this);
   }
   void updateTemp(){lv_label_set_text_fmt(dialValue,"%d,%d°",temp[source]/2,(temp[source]%2)*5);}
   void render(){
@@ -92,6 +93,7 @@ class LivingView {
     if(page!=0)button("Tilbake",12,442,296,32,0);
   }
 public:
+  void unmount(){lv_async_call_cancel(deferredRender,this);root=nullptr;}
   void mount(lv_obj_t* screen){root=screen;lv_obj_set_style_bg_color(root,lv_color_hex(0x141719),0);lv_obj_remove_flag(root,LV_OBJ_FLAG_SCROLLABLE);render();}
 };
 }
