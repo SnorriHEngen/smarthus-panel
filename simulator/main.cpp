@@ -1,4 +1,6 @@
 #include <SDL.h>
+#include "mock_room.h"
+#include "../src/smarthus/room_view.h"
 #include <lvgl.h>
 #include <array>
 #include <cstring>
@@ -30,26 +32,8 @@ void read_pointer(lv_indev_t*, lv_indev_data_t* data) {
     data->point.y = mouse_y;
     data->state = pressed ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
 }
-void make_screen() {
-    auto* screen = lv_screen_active();
-    lv_obj_set_style_bg_color(screen, lv_color_hex(0x151922), 0);
-    auto* title = lv_label_create(screen);
-    lv_label_set_text(title, "Smarthus Panel - simulator");
-    lv_obj_set_style_text_color(title, lv_color_white(), 0);
-    lv_obj_set_style_text_font(title, &lv_font_montserrat_20, 0);
-    lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 24);
-    auto* button = lv_button_create(screen);
-    lv_obj_set_size(button, 180, 80);
-    lv_obj_center(button);
-    lv_obj_add_flag(button, LV_OBJ_FLAG_CHECKABLE);
-    auto* label = lv_label_create(button);
-    lv_label_set_text(label, "Test light");
-    lv_obj_center(label);
-    auto* note = lv_label_create(screen);
-    lv_label_set_text(note, "480 x 320 | Synthetic data | No HA connection");
-    lv_obj_set_style_text_color(note, lv_color_white(), 0);
-    lv_obj_align(note, LV_ALIGN_BOTTOM_MID, 0, -20);
-}
+MockRoom model;
+smarthus::RoomView view(model);
 }
 int main() {
     if (SDL_Init(SDL_INIT_VIDEO) != 0) { std::fprintf(stderr, "%s\n", SDL_GetError()); return 1; }
@@ -67,12 +51,16 @@ int main() {
     auto* pointer = lv_indev_create();
     lv_indev_set_type(pointer, LV_INDEV_TYPE_POINTER);
     lv_indev_set_read_cb(pointer, read_pointer);
-    make_screen();
+    view.mount(lv_screen_active());
     bool running = true;
     while (running) {
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
             if (event.type == SDL_QUIT) running = false;
+            if (event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_s) {
+                auto* surface = SDL_CreateRGBSurfaceWithFormatFrom(pixels.data(), width, height, 32, width*4, SDL_PIXELFORMAT_XRGB8888);
+                if (surface) { if(SDL_SaveBMP(surface, "panel-screenshot.bmp") != 0) std::fprintf(stderr, "%s\n", SDL_GetError()); SDL_FreeSurface(surface); }
+            }
             if (event.type == SDL_MOUSEMOTION) { mouse_x = event.motion.x; mouse_y = event.motion.y; }
             if (event.type == SDL_MOUSEBUTTONDOWN || event.type == SDL_MOUSEBUTTONUP) {
                 mouse_x = event.button.x; mouse_y = event.button.y;
