@@ -1,6 +1,7 @@
 #pragma once
 #include <lvgl.h>
 #include <cstdio>
+#include <initializer_list>
 namespace smarthus {
 class LivingView {
   lv_obj_t* root=nullptr;
@@ -65,25 +66,75 @@ class LivingView {
     lv_async_call(deferredRender,this);
   }
   void updateTemp(){lv_label_set_text_fmt(dialValue,"%d,%d°",temp[source]/2,(temp[source]%2)*5);}
+  lv_point_precise_t iconPoints[96][2]{};
+  int iconCount=0;
+  void stroke(lv_obj_t* parent,int x1,int y1,int x2,int y2,unsigned color){
+    if(iconCount>=96)return;
+    auto& p=iconPoints[iconCount++];p[0]={x1,y1};p[1]={x2,y2};
+    auto* o=lv_line_create(parent);lv_line_set_points(o,p,2);
+    lv_obj_set_pos(o,0,0);lv_obj_set_style_line_width(o,3,0);
+    lv_obj_set_style_line_color(o,lv_color_hex(color),0);
+    lv_obj_set_style_line_rounded(o,true,0);
+    lv_obj_remove_flag(o,LV_OBJ_FLAG_CLICKABLE|LV_OBJ_FLAG_SCROLLABLE);
+  }
+  void shape(lv_obj_t* p,int x,int y,int w,int h,unsigned color,int radius=0,bool outline=false){
+    auto* o=lv_obj_create(p);lv_obj_remove_style_all(o);
+    lv_obj_set_pos(o,x,y);lv_obj_set_size(o,w,h);
+    lv_obj_set_style_radius(o,radius,0);
+    lv_obj_set_style_bg_color(o,lv_color_hex(color),0);
+    lv_obj_set_style_bg_opa(o,outline?LV_OPA_TRANSP:LV_OPA_COVER,0);
+    if(outline){lv_obj_set_style_border_width(o,3,0);lv_obj_set_style_border_color(o,lv_color_hex(color),0);}
+    lv_obj_remove_flag(o,LV_OBJ_FLAG_CLICKABLE|LV_OBJ_FLAG_SCROLLABLE);
+  }
+  void lightIcon(lv_obj_t* p,int i,bool on){
+    const unsigned c=on?0xeeeeee:0x626262;
+    auto line=[&](int a,int b,int d,int e){stroke(p,148+a,72+b,148+d,72+e,c);};
+    if(i==0){
+      line(-55,-44,55,-44);
+      for(int x:{-32,32}){
+        line(x,-44,x,-16);
+        line(x-20,8,x-17,-6);line(x-17,-6,x-10,-14);line(x-10,-14,x+10,-14);
+        line(x+10,-14,x+17,-6);line(x+17,-6,x+20,8);line(x-20,8,x+20,8);
+        if(on){line(x-13,18,x-19,30);line(x,18,x,34);line(x+13,18,x+19,30);}
+      }
+    }else if(i==1){
+      line(-62,-38,62,-38);line(-62,39,62,39);
+      for(int x:{-42,0,42}){
+        shape(p,148+x-12,34,24,12,c,3,true);
+        if(on){line(x-8,-16,x-20,28);line(x+8,-16,x+20,28);}
+      }
+    }else{
+      shape(p,100,41,96,51,c,12,true);
+      shape(p,83,76,18,29,c,6,true);shape(p,195,76,18,29,c,6,true);
+      line(-48,19,48,19);line(-65,33,65,33);line(-53,33,-53,43);line(53,33,53,43);line(0,-30,0,19);
+    }
+  }
+  void lightTile(int i){
+    auto* o=panel(12,14+i*154,296,144,0x161616);
+    lv_obj_set_style_radius(o,12,0);lv_obj_set_style_clip_corner(o,true,0);
+    lv_obj_set_style_border_width(o,2,0);lv_obj_set_style_border_color(o,lv_color_hex(levels[i]?0x929292:0x414141),0);
+    lv_obj_set_style_border_post(o,true,0);lv_obj_set_style_pad_all(o,0,0);
+    if(levels[i])shape(o,0,0,296*levels[i]/100,144,0x454545);
+    shape(o,14,128,268,3,0x333333,1);
+    if(levels[i])shape(o,14,128,268*levels[i]/100,3,0xdddddd,1);
+    lightIcon(o,i,levels[i]>0);bind(o,50+i);
+  }
   void render(){
-    lv_obj_clean(root);count=0;
+    lv_obj_clean(root);count=0;iconCount=0;
 
     if(page==0){
-      for(int i=0;i<3;i++){
-        char s[64];std::snprintf(s,sizeof(s),"%s   %d%%",names[i],levels[i]);
-        button(s,12,12+i*156,296,144,50+i,levels[i]>0);
-      }
+      for(int i=0;i<3;i++)lightTile(i);
 
     }else if(page==1){
       int i=selected;
 
       auto* slider=lv_slider_create(root);lv_obj_set_pos(slider,48,54);lv_obj_set_size(slider,224,414);
       lv_slider_set_range(slider,0,100);lv_slider_set_value(slider,levels[i],LV_ANIM_OFF);
-      lv_obj_set_style_bg_color(slider,lv_color_hex(0x242826),LV_PART_MAIN);
-      lv_obj_set_style_bg_color(slider,lv_color_hex(0xc8a16c),LV_PART_INDICATOR);
+      lv_obj_set_style_bg_color(slider,lv_color_hex(0x161616),LV_PART_MAIN);
+      lv_obj_set_style_bg_color(slider,lv_color_hex(0x777777),LV_PART_INDICATOR);
       lv_obj_set_style_bg_opa(slider,LV_OPA_TRANSP,LV_PART_KNOB);
       lv_obj_set_style_radius(slider,16,LV_PART_MAIN);lv_obj_set_style_radius(slider,16,LV_PART_INDICATOR);
-      values[i]=label(root,"",0,0,0xedc48c,&lv_font_montserrat_20);
+      values[i]=label(root,"",0,0,0xeeeeee,&lv_font_montserrat_20);
       lv_label_set_text_fmt(values[i],"%d%%",levels[i]);lv_obj_align(values[i],LV_ALIGN_TOP_MID,0,250);
       bind(slider,20+i,LV_EVENT_VALUE_CHANGED);lv_obj_add_event_cb(slider,release,LV_EVENT_RELEASED,&actions[count-1]);
 
@@ -107,6 +158,6 @@ public:
   void connect(Send s){send=s;}
   void sync(const int* l,const int* t,const bool* e){if(!root||dragging)return;bool changed=false;for(int i=0;i<3;i++)if(levels[i]!=l[i]){levels[i]=l[i];if(l[i])last[i]=l[i];changed=true;}for(int i=0;i<2;i++)if(temp[i]!=t[i]||enabled[i]!=e[i]){temp[i]=t[i];enabled[i]=e[i];changed=true;}if(changed)render();}
   void unmount(){lv_async_call_cancel(deferredRender,this);root=nullptr;dragging=false;lightSent=false;send=nullptr;}
-  void mount(lv_obj_t* screen){root=screen;lv_obj_set_style_bg_color(root,lv_color_hex(0x141719),0);lv_obj_remove_flag(root,LV_OBJ_FLAG_SCROLLABLE);render();}
+  void mount(lv_obj_t* screen){root=screen;lv_obj_set_style_bg_color(root,lv_color_hex(0x0b0b0b),0);lv_obj_remove_flag(root,LV_OBJ_FLAG_SCROLLABLE);render();}
 };
 }
