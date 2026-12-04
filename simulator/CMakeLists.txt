@@ -19,3 +19,7 @@ else()
   find_package(SDL2 REQUIRED)
   target_link_libraries(smarthus_sim PRIVATE lvgl SDL2::SDL2)
 endif()
+
+enable_testing()
+add_executable(room_model_test model_test.cpp)
+add_test(NAME room_model COMMAND room_model_test)
