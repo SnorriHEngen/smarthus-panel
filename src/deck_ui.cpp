@@ -1863,7 +1863,7 @@ void deckTick() {
     edClose();
   }
   portENTER_CRITICAL(&s_mux);
-  sh.swipeEnabled = false;  // Temporary diagnostic: bypass gesture compositor.
+  sh.swipeEnabled = !systemScreen && !frameActive();
   portEXIT_CRITICAL(&s_mux);
   sysScreenSync(sc);
   // Once per boot, when the deck is first visible.
