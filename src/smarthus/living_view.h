@@ -67,26 +67,26 @@ class LivingView {
   void updateTemp(){lv_label_set_text_fmt(dialValue,"%d,%d°",temp[source]/2,(temp[source]%2)*5);}
   void render(){
     lv_obj_clean(root);count=0;
-    label(root,"STUE & KJOKKEN",12,12,0xa6aaa9);
+
     if(page==0){
       for(int i=0;i<3;i++){
         char s[64];std::snprintf(s,sizeof(s),"%s   %d%%",names[i],levels[i]);
-        button(s,12,52+i*94,296,82,50+i,levels[i]>0);
+        button(s,12,12+i*156,296,144,50+i,levels[i]>0);
       }
-      button("Varme",12,350,296,108,2);
+
     }else if(page==1){
       int i=selected;
-      label(root,names[i],12,45,0xf2eee6,&lv_font_montserrat_20);
-      auto* slider=lv_slider_create(root);lv_obj_set_pos(slider,65,90);lv_obj_set_size(slider,190,265);
+
+      auto* slider=lv_slider_create(root);lv_obj_set_pos(slider,48,54);lv_obj_set_size(slider,224,414);
       lv_slider_set_range(slider,0,100);lv_slider_set_value(slider,levels[i],LV_ANIM_OFF);
       lv_obj_set_style_bg_color(slider,lv_color_hex(0x242826),LV_PART_MAIN);
       lv_obj_set_style_bg_color(slider,lv_color_hex(0xc8a16c),LV_PART_INDICATOR);
       lv_obj_set_style_bg_opa(slider,LV_OPA_TRANSP,LV_PART_KNOB);
       lv_obj_set_style_radius(slider,16,LV_PART_MAIN);lv_obj_set_style_radius(slider,16,LV_PART_INDICATOR);
       values[i]=label(root,"",0,0,0xedc48c,&lv_font_montserrat_20);
-      lv_label_set_text_fmt(values[i],"%d%%",levels[i]);lv_obj_align(values[i],LV_ALIGN_TOP_MID,0,365);
+      lv_label_set_text_fmt(values[i],"%d%%",levels[i]);lv_obj_align(values[i],LV_ALIGN_TOP_MID,0,250);
       bind(slider,20+i,LV_EVENT_VALUE_CHANGED);lv_obj_add_event_cb(slider,release,LV_EVENT_RELEASED,&actions[count-1]);
-      button(levels[i]?"Slukk":"Sla pa",12,398,296,36,10+i);
+
     }else{
       label(root,"Varme",12,40,0xf2eee6,&lv_font_montserrat_20);
       button("Gulvvarme",12,76,144,48,40,source==0);button("Varmepumpe",164,76,144,48,41,source==1);
@@ -101,7 +101,7 @@ class LivingView {
       button("-",12,345,64,48,42);button(enabled[source]?"Pa":"Av",112,345,96,48,44,enabled[source]);button("+",244,345,64,48,43);
       if(source==1&&!send)button(fans[fan],100,399,120,32,45);
     }
-    if(page!=0)button("Tilbake",12,442,296,32,0);
+    if(page!=0)button(LV_SYMBOL_CLOSE,264,6,48,42,0);
   }
 public:
   void connect(Send s){send=s;}
