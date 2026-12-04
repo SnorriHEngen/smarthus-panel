@@ -4,13 +4,13 @@
 namespace smarthus {
 class LivingView {
   lv_obj_t* root=nullptr;
-  int page=0, source=0, levels[3]={65,85,35}, last[3]={65,85,35};
+  int page=0, source=0, selected=0, levels[3]={65,85,35}, last[3]={65,85,35};
   int temp[2]={44,46}; bool enabled[2]={true,true}; int fan=0;
   lv_obj_t* values[3]{};
   lv_obj_t* dialValue=nullptr;
   struct Action { LivingView* self; int code; };
   Action actions[32]{}; int count=0;
-  static constexpr const char* names[3]={"Kjøkkenøy","Kjøkken","Stue"};
+  static constexpr const char* names[3]={"Kjokkenoy","Kjokken","Stue"};
   static constexpr const char* fans[5]={"Auto","Quiet","Low","Medium","High"};
   static void event(lv_event_t* e) {
     auto* a=static_cast<Action*>(lv_event_get_user_data(e)); a->self->act(a->code,e);
@@ -38,7 +38,8 @@ class LivingView {
       if(levels[i])last[i]=levels[i]; lv_label_set_text_fmt(values[i],"%d%%",levels[i]); return;
     }
     if(c==30) {temp[source]=lv_arc_get_value(static_cast<lv_obj_t*>(lv_event_get_target(e))); updateTemp();return;}
-    if(c<3)page=c;
+    if(c>=50&&c<53){selected=c-50;page=1;}
+    else if(c<3)page=c;
     else if(c>=10&&c<13)toggle(c-10);
     else if(c==13){bool any=levels[0]||levels[1]||levels[2];for(int i=0;i<3;i++)if(any){if(levels[i])last[i]=levels[i];levels[i]=0;}else levels[i]=last[i]?last[i]:75;}
     else if(c==14||c==15){int morning[3]={80,100,80},evening[3]={30,20,40};for(int i=0;i<3;i++)levels[i]=last[i]=(c==14?morning:evening)[i];}
@@ -54,30 +55,26 @@ class LivingView {
   void updateTemp(){lv_label_set_text_fmt(dialValue,"%d,%d°",temp[source]/2,(temp[source]%2)*5);}
   void render(){
     lv_obj_clean(root);count=0;
-    label(root,"STUE & KJØKKEN",12,12,0xa6aaa9);
+    label(root,"STUE & KJOKKEN",12,12,0xa6aaa9);
     if(page==0){
-      label(root,"22,1°",110,55,0xf2eee6,&lv_font_montserrat_20);
-      label(root,"Innetemperatur",103,83,0xa6aaa9);
-      button("Belysning",12,120,296,65,1);
-      char s[64];std::snprintf(s,sizeof(s),"Gulv %d,%d°  |  Pumpe %d,%d°",temp[0]/2,temp[0]%2*5,temp[1]/2,temp[1]%2*5);
-      button(s,12,195,296,65,2);
-      label(root,"STEMNING",12,278,0xa6aaa9);
-      button("Morgen",12,302,144,50,14);button("Kveld",164,302,144,50,15);button("Alt av",12,362,296,48,16);
-    }else if(page==1){
-      label(root,"Belysning",12,40,0xf2eee6,&lv_font_montserrat_20);
-      button("Alle",248,34,60,36,13);
       for(int i=0;i<3;i++){
-        int x=12+i*100; button(names[i],x,82,96,38,10+i);
-        auto* slider=lv_slider_create(root);lv_obj_set_pos(slider,x+12,134);lv_obj_set_size(slider,72,196);
-        lv_slider_set_range(slider,0,100);lv_slider_set_value(slider,levels[i],LV_ANIM_OFF);
-        lv_obj_set_style_bg_color(slider,lv_color_hex(0x242826),LV_PART_MAIN);
-        lv_obj_set_style_bg_color(slider,lv_color_hex(0xc8a16c),LV_PART_INDICATOR);
-        lv_obj_set_style_bg_opa(slider,LV_OPA_TRANSP,LV_PART_KNOB);
-        lv_obj_set_style_radius(slider,10,LV_PART_MAIN);lv_obj_set_style_radius(slider,10,LV_PART_INDICATOR);
-        values[i]=label(root,"",x+23,340,0xedc48c,&lv_font_montserrat_20);
-        lv_label_set_text_fmt(values[i],"%d%%",levels[i]);bind(slider,20+i,LV_EVENT_VALUE_CHANGED);
+        char s[64];std::snprintf(s,sizeof(s),"%s   %d%%",names[i],levels[i]);
+        button(s,12,52+i*94,296,82,50+i,levels[i]>0);
       }
-      button("Morgen",12,376,96,38,14);button("Kveld",112,376,96,38,15);button("Alt av",212,376,96,38,16);
+      button("Varme",12,350,296,108,2);
+    }else if(page==1){
+      int i=selected;
+      label(root,names[i],12,45,0xf2eee6,&lv_font_montserrat_20);
+      auto* slider=lv_slider_create(root);lv_obj_set_pos(slider,65,90);lv_obj_set_size(slider,190,265);
+      lv_slider_set_range(slider,0,100);lv_slider_set_value(slider,levels[i],LV_ANIM_OFF);
+      lv_obj_set_style_bg_color(slider,lv_color_hex(0x242826),LV_PART_MAIN);
+      lv_obj_set_style_bg_color(slider,lv_color_hex(0xc8a16c),LV_PART_INDICATOR);
+      lv_obj_set_style_bg_opa(slider,LV_OPA_TRANSP,LV_PART_KNOB);
+      lv_obj_set_style_radius(slider,16,LV_PART_MAIN);lv_obj_set_style_radius(slider,16,LV_PART_INDICATOR);
+      values[i]=label(root,"",0,0,0xedc48c,&lv_font_montserrat_20);
+      lv_label_set_text_fmt(values[i],"%d%%",levels[i]);lv_obj_align(values[i],LV_ALIGN_TOP_MID,0,365);
+      bind(slider,20+i,LV_EVENT_VALUE_CHANGED);
+      button(levels[i]?"Slukk":"Sla pa",12,398,296,36,10+i);
     }else{
       label(root,"Varme",12,40,0xf2eee6,&lv_font_montserrat_20);
       button("Gulvvarme",12,76,144,48,40,source==0);button("Varmepumpe",164,76,144,48,41,source==1);
@@ -87,12 +84,12 @@ class LivingView {
       lv_obj_set_style_arc_color(arc,lv_color_hex(0xe4ad73),LV_PART_INDICATOR);
       lv_obj_set_style_bg_color(arc,lv_color_hex(0xedc48c),LV_PART_KNOB);
       bind(arc,30,LV_EVENT_VALUE_CHANGED);
-      auto* l=label(root,"ØNSKET",0,0,0xa6aaa9);lv_obj_align(l,LV_ALIGN_TOP_MID,0,195);
+      auto* l=label(root,"ONSKET",0,0,0xa6aaa9);lv_obj_align(l,LV_ALIGN_TOP_MID,0,195);
       dialValue=label(root,"",0,0,0xf2eee6,&lv_font_montserrat_20);updateTemp();lv_obj_align(dialValue,LV_ALIGN_TOP_MID,0,225);
-      button("-",12,345,64,48,42);button(enabled[source]?"På":"Av",112,345,96,48,44,enabled[source]);button("+",244,345,64,48,43);
+      button("-",12,345,64,48,42);button(enabled[source]?"Pa":"Av",112,345,96,48,44,enabled[source]);button("+",244,345,64,48,43);
       if(source==1)button(fans[fan],100,399,120,32,45);
     }
-    button("Hjem",12,438,96,36,0,page==0);button("Lys",112,438,96,36,1,page==1);button("Varme",212,438,96,36,2,page==2);
+    if(page!=0)button("Tilbake",12,442,296,32,0);
   }
 public:
   void mount(lv_obj_t* screen){root=screen;lv_obj_set_style_bg_color(root,lv_color_hex(0x141719),0);lv_obj_remove_flag(root,LV_OBJ_FLAG_SCROLLABLE);render();}
