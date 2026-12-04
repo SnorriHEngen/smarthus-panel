@@ -7,7 +7,9 @@ class LivingView {
   using Send = void (*)(int,int,int);
   Send send=nullptr;
   bool dragging=false;
-  static void release(lv_event_t* e){auto* a=static_cast<Action*>(lv_event_get_user_data(e));auto* v=a->self;v->dragging=false;if(v->send){if(a->code==30)v->send(1,v->source,v->temp[v->source]);else v->send(0,a->code-20,v->levels[a->code-20]);}}
+  uint32_t lastLightSend=0;
+  bool lightSent=false;
+  static void release(lv_event_t* e){auto* a=static_cast<Action*>(lv_event_get_user_data(e));auto* v=a->self;v->dragging=false;v->lightSent=false;if(v->send){if(a->code==30)v->send(1,v->source,v->temp[v->source]);else v->send(0,a->code-20,v->levels[a->code-20]);}}
   int page=0, source=0, selected=0, levels[3]={65,85,35}, last[3]={65,85,35};
   int temp[2]={44,46}; bool enabled[2]={true,true}; int fan=0;
   lv_obj_t* values[3]{};
@@ -40,7 +42,10 @@ class LivingView {
   void act(int c,lv_event_t* e) {
     if(c>=20&&c<23) {
       dragging=true; int i=c-20; levels[i]=lv_slider_get_value(static_cast<lv_obj_t*>(lv_event_get_target(e)));
-      if(levels[i])last[i]=levels[i]; lv_label_set_text_fmt(values[i],"%d%%",levels[i]); return;
+      if(levels[i])last[i]=levels[i]; lv_label_set_text_fmt(values[i],"%d%%",levels[i]);
+      const uint32_t now=lv_tick_get();
+      if(send&&(!lightSent||now-lastLightSend>=150)){send(0,i,levels[i]);lastLightSend=now;lightSent=true;}
+      return;
     }
     if(c==30) {dragging=true;temp[source]=lv_arc_get_value(static_cast<lv_obj_t*>(lv_event_get_target(e))); updateTemp();return;}
     if(c>=50&&c<53){selected=c-50;page=1;}
@@ -101,7 +106,7 @@ class LivingView {
 public:
   void connect(Send s){send=s;}
   void sync(const int* l,const int* t,const bool* e){if(!root||dragging)return;bool changed=false;for(int i=0;i<3;i++)if(levels[i]!=l[i]){levels[i]=l[i];if(l[i])last[i]=l[i];changed=true;}for(int i=0;i<2;i++)if(temp[i]!=t[i]||enabled[i]!=e[i]){temp[i]=t[i];enabled[i]=e[i];changed=true;}if(changed)render();}
-  void unmount(){lv_async_call_cancel(deferredRender,this);root=nullptr;dragging=false;send=nullptr;}
+  void unmount(){lv_async_call_cancel(deferredRender,this);root=nullptr;dragging=false;lightSent=false;send=nullptr;}
   void mount(lv_obj_t* screen){root=screen;lv_obj_set_style_bg_color(root,lv_color_hex(0x141719),0);lv_obj_remove_flag(root,LV_OBJ_FLAG_SCROLLABLE);render();}
 };
 }
