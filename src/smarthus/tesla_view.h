@@ -54,7 +54,7 @@ class TeslaView {
   }
   void paint(){
     lv_label_set_text(lockLabel,locked?"Las opp":"Las");
-    lv_label_set_text(lockIcon,locked?LV_SYMBOL_LOCK:LV_SYMBOL_UNLOCK);
+    lv_obj_set_x(lockIcon,locked?92:99);
     lv_obj_set_style_bg_color(defrost,lv_color_hex(heated?0x555555:0x161616),0);
     lv_obj_set_style_bg_color(front,lv_color_hex(frunk?0x777777:0x202020),0);
     lv_obj_set_style_bg_color(rear,lv_color_hex(boot?0x777777:0x202020),0);
@@ -68,7 +68,7 @@ public:
     box(20,18,440,54,0x161616,16,1);
     defrost=box(241,20,217,50,0x161616,14);
     box(239,27,1,36,0x888888);
-    lockIcon=label(LV_SYMBOL_LOCK,89,35);lockLabel=label("Las opp",119,35);
+    lockIcon=box(92,29,14,17,0x161616,6,2);box(89,39,20,16,0xeeeeee,3);lockLabel=label("Las opp",119,35);
     // windshield and three rising heat strokes
     line(332,37,339,31);line(339,31,361,31);line(361,31,368,37);
     line(332,37,337,53);line(368,37,363,53);
