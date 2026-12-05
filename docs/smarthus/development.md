@@ -15,3 +15,7 @@ Do not run concurrent builds in one checkout. The toolchain is selected in platf
 Before any approved flash: export configuration privately, confirm device/board and serial port, retain original full flash backup and known-good firmware. For baseline testing use one designated panel. Verify boot, WiFi reconnect, HA authentication, three light toggles, dimming, external state sync, touch, navigation, restart persistence and recovery. Never publish exports or serial logs with secrets. Do not erase flash or change partitions as part of routine OTA.
 
 Use feature branches and PRs to this fork. Review upstream changes in dedicated integration branches; preserve attribution and avoid automatic merges. CI builds only, no deployment. Simulator and fleet OTA are future work.
+
+## Tesla mock preview
+
+Install `Pillow==11.3.0` in the development venv and run `python scripts/prepare-tesla-asset.py` before a local firmware build. CI prepares the image automatically. `bash scripts/dev-ui.sh tesla` opens the landscape simulator. On the panel, select landscape and create an always-visible tiles page named `Tesla Preview` with no frames. All four controls use synthetic state only; no HA commands are sent. The image is the generic Model Y illustration from the existing mobile dashboard, not a household screenshot.
