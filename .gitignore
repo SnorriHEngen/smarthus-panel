@@ -20,3 +20,6 @@ src/idf_component.yml.orig
 
 # Generated from web/ by scripts/web_embed.py.
 src/web_assets.h
+
+# Generated Tesla image pixels
+src/smarthus/tesla_asset_generated.h
