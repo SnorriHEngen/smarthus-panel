@@ -8,8 +8,8 @@ im = Image.open(BytesIO(base64.b64decode((root / "assets/tesla-car.webp.b64").re
 bbox = im.getchannel("A").getbbox()
 if bbox:
     im = im.crop(bbox)
-im.thumbnail((424, 174), Image.Resampling.LANCZOS)
-bg = Image.new("RGBA", (424, 174), (11, 11, 11, 255))
+im = ImageOps.contain(im, (424, 174), Image.Resampling.LANCZOS)
+bg = Image.new("RGBA", (424, 174), (0, 0, 0, 255))
 bg.alpha_composite(im, ((424-im.width)//2, (174-im.height)//2))
 data = bytearray()
 for r,g,b in bg.convert("RGB").getdata():
