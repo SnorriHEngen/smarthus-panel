@@ -2,6 +2,7 @@
 #include "deck_ui_int.h"
 #include "smarthus/room_view.h"
 #include "smarthus/living_view.h"
+#include "smarthus/tesla_view.h"
 #include "deck_ha.h"
 #include <src/misc/lv_anim_private.h>  // lv_anim_enable_vsync_mode
 #include <src/core/lv_refr_private.h>     // snapBand
@@ -441,6 +442,8 @@ static lv_obj_t* previewRoot = nullptr;
 static int previewPage = -1;
 static smarthus::LivingView livingPreview;
 static int livingPage = -1;
+static smarthus::TeslaView teslaPreview;
+static int teslaPage = -1;
 static String livingIds[5];
 static uint32_t livingSentAt=0;
 static void livingSend(int kind,int i,int value) {
@@ -555,6 +558,13 @@ void addTilesPage(const PageDef& def, int page, bool parked) {
       if(valid){for(int i=0;i<5;i++)livingIds[i]=def.tiles[i].entity;livingPreview.connect(livingSend);}}
     livingPreview.mount(overlay);
     livingPage=page;
+  }
+  if (teslaPage < 0 && !parked && w == 480 && h == 320 &&
+      def.name == "Tesla Preview" && def.when.kind == WHEN_ALWAYS && def.frames.empty()) {
+    auto* overlay=lv_obj_create(p.root);
+    lv_obj_remove_style_all(overlay);
+    lv_obj_set_size(overlay,w,h);lv_obj_set_pos(overlay,0,0);
+    teslaPreview.mount(overlay);teslaPage=page;
   }
   if (!previewRoot && !parked && w == 480 && h == 320 &&
       def.name == "Smarthus Preview" && def.tiles.size() == 3 &&
@@ -779,6 +789,7 @@ void destroyPages(bool keepGlass = false) {
       c.buffer = p.glass;
       p.glass = nullptr;
     }
+    if (i == teslaPage) { teslaPreview.unmount(); teslaPage=-1; }
     if (i == livingPage) { livingPreview.unmount(); livingPage=-1; }
     if (i == previewPage) { previewRoot = nullptr; previewPage = -1; }
     if (s_pages[i].root) lv_obj_delete(s_pages[i].root);
