@@ -10,7 +10,8 @@ class TeslaView {
   using Send = void (*)(int);
   Send send=nullptr;
   bool ready[4]={true,true,true,true};
-  lv_image_dsc_t car{};
+  lv_image_dsc_t logo{};
+  lv_obj_t* tiles[4]{};
   struct Action { TeslaView* self; int key; };
   Action actions[4]{};
   lv_obj_t* box(int x,int y,int w,int h,unsigned bg,int radius=0,int border=0){
@@ -27,8 +28,8 @@ class TeslaView {
   }
   void initMask(int i,const uint8_t* data){
     auto& m=masks[i];m.header.magic=LV_IMAGE_HEADER_MAGIC;
-    m.header.cf=LV_COLOR_FORMAT_A8;m.header.w=64;m.header.h=48;m.header.stride=64;
-    m.data_size=64*48;m.data=data;
+    m.header.cf=LV_COLOR_FORMAT_A8;m.header.w=96;m.header.h=72;m.header.stride=96;
+    m.data_size=96*72;m.data=data;
   }
   void makeIcon(int i,int x,int y){
     icons[i]=lv_image_create(root);
@@ -45,7 +46,11 @@ class TeslaView {
     v->paint();
   }
   void hit(int key,int x,int y,int w,int h){
-    auto* o=box(x,y,w,h,0);lv_obj_set_style_bg_opa(o,LV_OPA_TRANSP,0);
+    auto* o=box(x,y,w,h,0x10151b,23,1);tiles[key]=o;
+    lv_obj_set_style_bg_grad_color(o,lv_color_hex(0x080b0e),0);
+    lv_obj_set_style_bg_grad_dir(o,LV_GRAD_DIR_VER,0);
+    lv_obj_set_style_border_color(o,lv_color_hex(0x8d969f),0);
+    lv_obj_set_style_bg_color(o,lv_color_hex(0x303b46),LV_STATE_PRESSED);
     lv_obj_add_flag(o,LV_OBJ_FLAG_CLICKABLE);actions[key]={this,key};
     lv_obj_add_event_cb(o,event,LV_EVENT_CLICKED,&actions[key]);
   }
@@ -54,6 +59,7 @@ class TeslaView {
     for(int i=0;i<4;i++){
       unsigned color=!ready[i]?0x555555:((i==1&&heated)||(i==2&&frunk)||(i==3&&boot))?0x90d9ff:0xeeeeee;
       lv_obj_set_style_image_recolor(icons[i],lv_color_hex(color),0);
+      lv_obj_set_style_border_color(tiles[i],lv_color_hex(!ready[i]?0x353b42:color==0x90d9ff?0x90d9ff:0x8d969f),0);
     }
   }
 public:
@@ -72,17 +78,18 @@ public:
     lv_obj_remove_flag(root,LV_OBJ_FLAG_SCROLLABLE);
     initMask(0,lockClosed);initMask(1,lockOpen);initMask(2,heatIcon);
     initMask(3,hoodIcon);initMask(4,trunkIcon);
-    car.header.magic=LV_IMAGE_HEADER_MAGIC;car.header.cf=LV_COLOR_FORMAT_RGB565;
-    car.header.w=424;car.header.h=174;car.header.stride=848;
-    car.data_size=sizeof(teslaPixels);car.data=teslaPixels;
-    auto* image=lv_image_create(root);lv_image_set_src(image,&car);lv_obj_set_pos(image,28,132);
+    hit(0,28,40,170,112);hit(1,282,40,170,112);
+    hit(2,28,168,170,112);hit(3,282,168,170,112);
+    makeIcon(0,65,60);makeIcon(1,319,60);
+    makeIcon(2,65,188);makeIcon(3,319,188);
+    logo.header.magic=LV_IMAGE_HEADER_MAGIC;logo.header.cf=LV_COLOR_FORMAT_A8;
+    logo.header.w=64;logo.header.h=64;logo.header.stride=64;
+    logo.data_size=sizeof(teslaLogo);logo.data=teslaLogo;
+    auto* image=lv_image_create(root);lv_image_set_src(image,&logo);
+    lv_obj_set_pos(image,208,128);
+    lv_obj_set_style_image_recolor(image,lv_color_hex(0xffffff),0);
+    lv_obj_set_style_image_recolor_opa(image,LV_OPA_COVER,0);
     lv_obj_remove_flag(image,LV_OBJ_FLAG_CLICKABLE);
-    makeIcon(0,103,18);makeIcon(1,308,18);
-    makeIcon(2,45,103);makeIcon(3,354,103);
-    for(int y=155;y<205;y+=8)box(77,y,1,4,0xaaaaaa);
-    for(int y=155;y<184;y+=8)box(386,y,1,4,0xaaaaaa);
-    hit(0,20,12,220,65);hit(1,240,12,220,65);
-    hit(2,45,100,65,57);hit(3,350,100,70,57);
     paint();
   }
   void unmount(){root=nullptr;send=nullptr;}
