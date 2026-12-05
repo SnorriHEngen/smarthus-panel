@@ -10,6 +10,9 @@ class TeslaView {
   lv_obj_t* front=nullptr;
   lv_obj_t* rear=nullptr;
   bool locked=true, heated=false, frunk=false, boot=false;
+  using Send = void (*)(int);
+  Send send=nullptr;
+  bool ready[4]={true,true,true,true};
   lv_image_dsc_t car{};
   struct Action { TeslaView* self; int key; };
   Action actions[4]{};
@@ -44,6 +47,8 @@ class TeslaView {
   }
   static void event(lv_event_t* e){
     auto* a=static_cast<Action*>(lv_event_get_user_data(e));auto* v=a->self;
+    if(!v->ready[a->key])return;
+    if(v->send){v->send(a->key);return;}
     switch(a->key){case 0:v->locked=!v->locked;break;case 1:v->heated=!v->heated;break;case 2:v->frunk=true;break;case 3:v->boot=!v->boot;break;}
     v->paint();
   }
@@ -53,15 +58,24 @@ class TeslaView {
     lv_obj_add_event_cb(o,event,LV_EVENT_CLICKED,&actions[key]);
   }
   void paint(){
-    lv_label_set_text(lockLabel,locked?"Las opp":"Las");
+    lv_label_set_text(lockLabel,!ready[0]?"--":locked?"Las opp":"Las");
+    lv_obj_set_style_opa(lockIcon,ready[0]?LV_OPA_COVER:LV_OPA_40,0);
     lv_obj_set_x(lockIcon,locked?92:99);
-    lv_obj_set_style_bg_color(defrost,lv_color_hex(heated?0x555555:0x161616),0);
-    lv_obj_set_style_bg_color(front,lv_color_hex(frunk?0x777777:0x202020),0);
-    lv_obj_set_style_bg_color(rear,lv_color_hex(boot?0x777777:0x202020),0);
+    lv_obj_set_style_bg_color(defrost,lv_color_hex(!ready[1]?0x0b0b0b:heated?0x555555:0x161616),0);
+    lv_obj_set_style_bg_color(front,lv_color_hex(frunk?0x777777:!ready[2]?0x0b0b0b:0x202020),0);
+    lv_obj_set_style_bg_color(rear,lv_color_hex(!ready[3]?0x0b0b0b:boot?0x777777:0x202020),0);
   }
 public:
+  void connect(Send cb){send=cb;}
+  bool sync(const bool* active,const bool* enabled){
+    if(!root)return false;
+    bool changed=locked!=active[0]||heated!=active[1]||frunk!=active[2]||boot!=active[3];
+    for(int i=0;i<4;i++){changed|=ready[i]!=enabled[i];ready[i]=enabled[i];}
+    locked=active[0];heated=active[1];frunk=active[2];boot=active[3];
+    if(changed)paint();return changed;
+  }
   void mount(lv_obj_t* screen){
-    root=screen;count=0;locked=true;heated=false;frunk=false;boot=false;
+    root=screen;count=0;for(auto& r:ready)r=!send;locked=true;heated=false;frunk=false;boot=false;
     lv_obj_set_style_bg_color(root,lv_color_hex(0x0b0b0b),0);
     lv_obj_set_style_bg_opa(root,LV_OPA_COVER,0);
     lv_obj_remove_flag(root,LV_OBJ_FLAG_SCROLLABLE);
@@ -87,6 +101,6 @@ public:
     hit(2,54,106,48,48);hit(3,362,106,48,48);
     paint();
   }
-  void unmount(){root=nullptr;}
+  void unmount(){root=nullptr;send=nullptr;}
 };
 }
