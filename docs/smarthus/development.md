@@ -19,3 +19,7 @@ Use feature branches and PRs to this fork. Review upstream changes in dedicated 
 ## Tesla mock preview
 
 Install `Pillow==11.3.0` in the development venv and run `python scripts/prepare-tesla-asset.py` before a local firmware build. CI prepares the image automatically. `bash scripts/dev-ui.sh tesla` opens the landscape simulator. On the panel, select landscape and create an always-visible tiles page named `Tesla Preview` with no frames. All four controls use synthetic state only; no HA commands are sent. The image is the generic Model Y illustration from the existing mobile dashboard, not a household screenshot.
+
+## Heat pump preview
+
+Run `bash scripts/dev-ui.sh heat` for synthetic state. On firmware use portrait, an always-visible tiles page named `Heat Pump Preview`, one climate entity and no frames. Vertical drag sets temperature on release; power selects heat/off; fan cycles reported fan modes. No household IDs are embedded. Verify real device limits, mode ordering and state feedback before deployment.
