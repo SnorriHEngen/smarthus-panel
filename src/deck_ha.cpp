@@ -310,6 +310,7 @@ void clearClimate(HaEntity& e) {
   e.tempMin = e.tempMax = e.tempStep = NAN;
   e.hvacAction = "";
   e.hvacModes = "";
+  e.fanMode = e.fanModes = "";
 }
 
 bool historyEpoch(const char* s, time_t& epoch);
@@ -377,6 +378,15 @@ void entityFromAttrs(HaEntity& e, JsonObjectConst a) {
     } else if (mediaField(e, k, kv.value())) {
     } else if (!strcmp(k, "hvac_action")) {
       e.hvacAction = kv.value().is<const char*>() ? (const char*)kv.value() : "";
+    } else if (!strcmp(k, "fan_mode")) {
+      e.fanMode = kv.value().is<const char*>() ? (const char*)kv.value() : "";
+    } else if (!strcmp(k, "fan_modes")) {
+      e.fanModes = "";
+      for (JsonVariantConst m : kv.value().as<JsonArrayConst>()) {
+        if (!m.is<const char*>()) continue;
+        if (e.fanModes.length()) e.fanModes += '\n';
+        e.fanModes += (const char*)m;
+      }
     } else if (!strcmp(k, "hvac_modes")) {
       e.hvacModes = "";
       for (JsonVariantConst m : kv.value().as<JsonArrayConst>()) {
@@ -458,6 +468,8 @@ void applyEvent(JsonObjectConst ev) {
       else if (float* f = climateField(e, key)) *f = NAN;
       else if (mediaField(e, key, JsonVariantConst())) {}
       else if (!strcmp(key, "hvac_action")) e.hvacAction = "";
+      else if (!strcmp(key, "fan_mode")) e.fanMode = "";
+      else if (!strcmp(key, "fan_modes")) e.fanModes = "";
       else if (!strcmp(key, "hvac_modes")) e.hvacModes = "";
       else if (!strcmp(key, "icon")) e.icon = "";
       else if (!strcmp(key, "unit_of_measurement")) e.unit = "";

@@ -31,6 +31,7 @@ constexpr FxSet kSets[] = {
 };
 
 FxSet fx() {
+  return kSets[0];  // Temporary diagnostic: Classic has no touch ripple.
   const DisplaySettings& d = dispSettings;
   if (d.tileFx < sizeof(kSets) / sizeof(kSets[0])) return kSets[d.tileFx];
   return {(FxTouch)LV_MIN(d.fxTouch, TOUCH_DISTORT), (FxToggle)LV_MIN(d.fxToggle, TOGGLE_ORBIT),

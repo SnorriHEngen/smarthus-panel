@@ -1,5 +1,8 @@
 #include <SDL.h>
 #include "mock_room.h"
+#include "../src/smarthus/heat_view.h"
+#include "../src/smarthus/living_view.h"
+#include "../src/smarthus/tesla_view.h"
 #include "../src/smarthus/room_view.h"
 #include <lvgl.h>
 #include <array>
@@ -7,11 +10,11 @@
 #include <cstdio>
 
 namespace {
-constexpr int width = 480, height = 320;
+int width = 320, height = 480;
 SDL_Renderer* renderer;
 SDL_Texture* texture;
-std::array<uint32_t, width * height> pixels{};
-std::array<uint32_t, width * 40> draw_buffer{};
+std::array<uint32_t, 480 * 320> pixels{};
+std::array<uint32_t, 480 * 40> draw_buffer{};
 int mouse_x = 0, mouse_y = 0;
 bool pressed = false;
 void flush(lv_display_t* display, const lv_area_t* area, uint8_t* data) {
@@ -37,7 +40,10 @@ smarthus::RoomView view(model);
 }
 int main(int argc, char** argv) {
     const bool smoke = argc == 2 && std::strcmp(argv[1], "--smoke-test") == 0;
-    if (argc > 1 && !smoke) return 2;
+    const bool tesla = argc == 2 && std::strcmp(argv[1], "--tesla") == 0;
+    const bool heat = argc == 2 && std::strcmp(argv[1], "--heat") == 0;
+    if (argc > 1 && !smoke && !tesla && !heat) return 2;
+    if (smoke || tesla) { width=480; height=320; }
     if (smoke) SDL_setenv("SDL_VIDEODRIVER", "dummy", 1);
     if (SDL_Init(SDL_INIT_VIDEO) != 0) { std::fprintf(stderr, "%s\n", SDL_GetError()); return 1; }
     auto* window = SDL_CreateWindow("Smarthus Panel", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, width, height, 0);
@@ -54,7 +60,10 @@ int main(int argc, char** argv) {
     auto* pointer = lv_indev_create();
     lv_indev_set_type(pointer, LV_INDEV_TYPE_POINTER);
     lv_indev_set_read_cb(pointer, read_pointer);
-    view.mount(lv_screen_active());
+    smarthus::LivingView living;
+    smarthus::TeslaView car;
+    smarthus::HeatView heater;
+    if (smoke) view.mount(lv_screen_active()); else if(tesla) car.mount(lv_screen_active()); else if(heat) heater.mount(lv_screen_active()); else living.mount(lv_screen_active());
     if (smoke) {
         lv_refr_now(display);
         auto click = [&](int x, int y) {
