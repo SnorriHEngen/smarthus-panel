@@ -11,6 +11,9 @@ class LivingView {
   uint32_t lastLightSend=0;
   bool lightSent=false;
   static void release(lv_event_t* e){auto* a=static_cast<Action*>(lv_event_get_user_data(e));auto* v=a->self;v->dragging=false;v->lightSent=false;if(v->send){if(a->code==30)v->send(1,v->source,v->temp[v->source]);else v->send(0,a->code-20,v->levels[a->code-20]);}}
+  lv_obj_t* fills[3]{}, *bars[3]{};
+  int startX=0, startLevel=0, gestureTile=-1;
+  bool moved=false;
   int page=0, source=0, selected=0, levels[3]={65,85,35}, last[3]={65,85,35};
   int temp[2]={44,46}; bool enabled[2]={true,true}; int fan=0;
   lv_obj_t* values[3]{};
@@ -41,6 +44,7 @@ class LivingView {
   void toggle(int i) { if(levels[i]) {last[i]=levels[i];levels[i]=0;} else levels[i]=last[i]?last[i]:75; }
   static void deferredRender(void* p){auto* v=static_cast<LivingView*>(p);if(v->root)v->render();}
   void act(int c,lv_event_t* e) {
+    if(c>=50&&c<53){tileGesture(c-50,e);return;}
     if(c>=20&&c<23) {
       dragging=true; int i=c-20; levels[i]=lv_slider_get_value(static_cast<lv_obj_t*>(lv_event_get_target(e)));
       if(levels[i])last[i]=levels[i]; lv_label_set_text_fmt(values[i],"%d%%",levels[i]);
@@ -78,7 +82,7 @@ class LivingView {
     lv_obj_remove_flag(o,LV_OBJ_FLAG_CLICKABLE);
     lv_obj_remove_flag(o,LV_OBJ_FLAG_SCROLLABLE);
   }
-  void shape(lv_obj_t* p,int x,int y,int w,int h,unsigned color,int radius=0,bool outline=false){
+  lv_obj_t* shape(lv_obj_t* p,int x,int y,int w,int h,unsigned color,int radius=0,bool outline=false){
     auto* o=lv_obj_create(p);lv_obj_remove_style_all(o);
     lv_obj_set_pos(o,x,y);lv_obj_set_size(o,w,h);
     lv_obj_set_style_radius(o,radius,0);
@@ -87,6 +91,7 @@ class LivingView {
     if(outline){lv_obj_set_style_border_width(o,3,0);lv_obj_set_style_border_color(o,lv_color_hex(color),0);}
     lv_obj_remove_flag(o,LV_OBJ_FLAG_CLICKABLE);
     lv_obj_remove_flag(o,LV_OBJ_FLAG_SCROLLABLE);
+    return o;
   }
   void lightIcon(lv_obj_t* p,int i,bool on){
     const unsigned c=on?0xeeeeee:0x626262;
@@ -111,15 +116,51 @@ class LivingView {
       line(-48,19,48,19);line(-65,33,65,33);line(-53,33,-53,43);line(53,33,53,43);line(0,-30,0,19);
     }
   }
+  void updateFill(int i){
+    lv_obj_set_width(fills[i],296*levels[i]/100);
+    lv_obj_set_width(bars[i],268*levels[i]/100);
+    if(levels[i]){lv_obj_remove_flag(fills[i],LV_OBJ_FLAG_HIDDEN);lv_obj_remove_flag(bars[i],LV_OBJ_FLAG_HIDDEN);}
+    else {lv_obj_add_flag(fills[i],LV_OBJ_FLAG_HIDDEN);lv_obj_add_flag(bars[i],LV_OBJ_FLAG_HIDDEN);}
+  }
+  void tileGesture(int i,lv_event_t* e){
+    auto code=lv_event_get_code(e);
+    auto* indev=lv_indev_active();
+    lv_point_t p{};
+    if(indev)lv_indev_get_point(indev,&p);
+    if(code==LV_EVENT_PRESSED){
+      if(!indev)return;
+      gestureTile=i;startX=p.x;startLevel=levels[i];moved=false;dragging=true;lightSent=false;
+    }else if(code==LV_EVENT_PRESSING && gestureTile==i && indev){
+      int dx=p.x-startX;
+      if(!moved && dx>-8 && dx<8)return;
+      moved=true;
+      int value=startLevel+dx*100/260;
+      if(value<0)value=0;if(value>100)value=100;
+      if(value==levels[i])return;
+      levels[i]=value;if(value)last[i]=value;updateFill(i);
+      uint32_t now=lv_tick_get();
+      if(send&&(!lightSent||now-lastLightSend>=150)){send(0,i,value);lastLightSend=now;lightSent=true;}
+    }else if((code==LV_EVENT_RELEASED||code==LV_EVENT_PRESS_LOST)&&gestureTile==i){
+      bool commit=moved||code==LV_EVENT_RELEASED;
+      if(!moved&&code==LV_EVENT_RELEASED)toggle(i);
+      if(commit&&send)send(0,i,levels[i]);
+      gestureTile=-1;dragging=false;lightSent=false;
+      lv_async_call(deferredRender,this);
+    }
+  }
   void lightTile(int i){
     auto* o=panel(12,14+i*154,296,144,0x161616);
     lv_obj_set_style_radius(o,12,0);lv_obj_set_style_clip_corner(o,true,0);
     lv_obj_set_style_border_width(o,2,0);lv_obj_set_style_border_color(o,lv_color_hex(levels[i]?0x929292:0x414141),0);
     lv_obj_set_style_border_post(o,true,0);lv_obj_set_style_pad_all(o,0,0);
-    if(levels[i])shape(o,0,0,296*levels[i]/100,144,0x454545);
+    fills[i]=shape(o,0,0,296,144,0x454545);
     shape(o,14,128,268,3,0x333333,1);
-    if(levels[i])shape(o,14,128,268*levels[i]/100,3,0xdddddd,1);
-    lightIcon(o,i,levels[i]>0);bind(o,50+i);
+    bars[i]=shape(o,14,128,268,3,0xdddddd,1);
+    updateFill(i);
+    lightIcon(o,i,levels[i]>0);
+    lv_obj_add_flag(o,LV_OBJ_FLAG_PRESS_LOCK);
+    bind(o,50+i,LV_EVENT_PRESSED);bind(o,50+i,LV_EVENT_PRESSING);
+    bind(o,50+i,LV_EVENT_RELEASED);bind(o,50+i,LV_EVENT_PRESS_LOST);
   }
   void render(){
     lv_obj_clean(root);count=0;iconCount=0;
@@ -159,7 +200,7 @@ class LivingView {
 public:
   void connect(Send s){send=s;}
   void sync(const int* l,const int* t,const bool* e){if(!root||dragging)return;bool changed=false;for(int i=0;i<3;i++)if(levels[i]!=l[i]){levels[i]=l[i];if(l[i])last[i]=l[i];changed=true;}for(int i=0;i<2;i++)if(temp[i]!=t[i]||enabled[i]!=e[i]){temp[i]=t[i];enabled[i]=e[i];changed=true;}if(changed)render();}
-  void unmount(){lv_async_call_cancel(deferredRender,this);root=nullptr;dragging=false;lightSent=false;send=nullptr;}
+  void unmount(){lv_async_call_cancel(deferredRender,this);root=nullptr;dragging=false;gestureTile=-1;lightSent=false;send=nullptr;}
   void mount(lv_obj_t* screen){root=screen;lv_obj_set_style_bg_color(root,lv_color_hex(0x0b0b0b),0);lv_obj_remove_flag(root,LV_OBJ_FLAG_SCROLLABLE);render();}
 };
 }
