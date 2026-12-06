@@ -42,7 +42,8 @@ int main(int argc, char** argv) {
     const bool smoke = argc == 2 && std::strcmp(argv[1], "--smoke-test") == 0;
     const bool tesla = argc == 2 && std::strcmp(argv[1], "--tesla") == 0;
     const bool heat = argc == 2 && std::strcmp(argv[1], "--heat") == 0;
-    if (argc > 1 && !smoke && !tesla && !heat) return 2;
+    const bool mood = argc == 2 && std::strcmp(argv[1], "--mood") == 0;
+    if (argc > 1 && !smoke && !tesla && !heat && !mood) return 2;
     if (smoke || tesla) { width=480; height=320; }
     if (smoke) SDL_setenv("SDL_VIDEODRIVER", "dummy", 1);
     if (SDL_Init(SDL_INIT_VIDEO) != 0) { std::fprintf(stderr, "%s\n", SDL_GetError()); return 1; }
@@ -63,7 +64,8 @@ int main(int argc, char** argv) {
     smarthus::LivingView living;
     smarthus::TeslaView car;
     smarthus::HeatView heater;
-    if (smoke) view.mount(lv_screen_active()); else if(tesla) car.mount(lv_screen_active()); else if(heat) heater.mount(lv_screen_active()); else living.mount(lv_screen_active());
+    smarthus::MoodView moods;
+    if (smoke) view.mount(lv_screen_active()); else if(tesla) car.mount(lv_screen_active()); else if(heat) heater.mount(lv_screen_active()); else if(mood) moods.mount(lv_screen_active()); else living.mount(lv_screen_active());
     if (smoke) {
         lv_refr_now(display);
         auto click = [&](int x, int y) {
