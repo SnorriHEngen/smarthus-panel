@@ -2,6 +2,7 @@
 #include "deck_ui_int.h"
 #include "smarthus/room_view.h"
 #include "smarthus/living_view.h"
+#include "smarthus/heat_view.h"
 #include "smarthus/tesla_view.h"
 #include "deck_ha.h"
 #include <src/misc/lv_anim_private.h>  // lv_anim_enable_vsync_mode
@@ -477,6 +478,38 @@ static void teslaSync(){
   }
   if(teslaPage>=0&&teslaPreview.sync(active,ready))s_pages[teslaPage].stale=true;
 }
+static smarthus::HeatView heatPreview;
+static int heatPage=-1;
+static String heatId;
+static uint32_t heatSent=0;
+static std::vector<String> heatFans(const String& modes){
+  std::vector<String> out;
+  int pos=0;
+  while(pos<(int)modes.length()&&out.size()<8){int end=modes.indexOf('\n',pos);if(end<0)end=modes.length();if(end>pos)out.push_back(modes.substring(pos,end));pos=end+1;}
+  return out;
+}
+static void heatSend(int kind,float value){
+  deck::HaEntity e;
+  if(deck::haLink()!=deck::HA_CONNECTED||!deck::haGetEntity(heatId,e)||!e.known||e.state=="unknown"||e.state=="unavailable")return;
+  String service,data;
+  if(kind==0&&e.state!="off"&&isfinite(value)){service="set_temperature";data=String("{\"temperature\":")+String(value,2)+"}";}
+  else if(kind==1){String mode=value?"heat":"off";if((","+e.hvacModes+",").indexOf(","+mode+",")<0)return;service="set_hvac_mode";data=String("{\"hvac_mode\":\"")+mode+"\"}";}
+  else if(kind==2&&e.state!="off"){auto modes=heatFans(e.fanModes);int i=(int)value;if(i<0||i>=(int)modes.size())return;service="set_fan_mode";JsonDocument doc;doc["fan_mode"]=modes[i];serializeJson(doc,data);}
+  else return;
+  if(deck::haCallService("climate",service,heatId,data))heatSent=millis();
+}
+static void heatSync(){
+  if(heatPage<0||touchIsDown()||(heatSent&&millis()-heatSent<1500))return;
+  deck::HaEntity e;smarthus::HeatState s;
+  s.ready=deck::haLink()==deck::HA_CONNECTED&&deck::haGetEntity(heatId,e)&&e.known&&e.state!="unknown"&&e.state!="unavailable";
+  s.current=s.ready?e.current:NAN;s.target=s.ready?e.target:NAN;
+  s.on=s.ready&&e.state!="off";s.heating=s.ready&&e.hvacAction=="heating";
+  s.power=s.ready&&(","+e.hvacModes+",").indexOf(",heat,")>=0&&(","+e.hvacModes+",").indexOf(",off,")>=0;
+  if(isfinite(e.tempMin))s.low=e.tempMin;if(isfinite(e.tempMax))s.high=e.tempMax;if(isfinite(e.tempStep)&&e.tempStep>0)s.step=e.tempStep;
+  auto modes=heatFans(e.fanModes);s.fanCount=s.ready?modes.size():0;s.fan=-1;
+  for(int i=0;i<s.fanCount;i++)if(modes[i]==e.fanMode)s.fan=i;
+  heatPreview.sync(s);
+}
 static String livingIds[5];
 static uint32_t livingSentAt=0;
 static void livingSend(int kind,int i,int value) {
@@ -577,6 +610,10 @@ void addTilesPage(const PageDef& def, int page, bool parked) {
 
   p.snap = parked ? nullptr : lv_draw_buf_create(w, h, LV_COLOR_FORMAT_RGB565, 0);
   p.stale = true;
+  if(heatPage<0&&!parked&&w==320&&h==480&&def.name=="Heat Pump Preview"&&def.when.kind==WHEN_ALWAYS&&def.frames.empty()&&def.tiles.size()==1&&def.tiles[0].entity.startsWith("climate.")){
+    auto* overlay=lv_obj_create(p.root);lv_obj_remove_style_all(overlay);lv_obj_set_size(overlay,w,h);lv_obj_set_pos(overlay,0,0);lv_obj_set_style_bg_opa(overlay,LV_OPA_COVER,0);
+    heatId=def.tiles[0].entity;heatPreview.connect(heatSend);heatPreview.mount(overlay);heatPage=page;
+  }
   if (livingPage < 0 && !parked && w == 320 && h == 480 &&
       (def.name == "Living Preview" || def.name == "Smarthus Preview") &&
       def.when.kind == WHEN_ALWAYS && def.frames.empty()) {
@@ -831,6 +868,7 @@ void destroyPages(bool keepGlass = false) {
       p.glass = nullptr;
     }
     if (i == teslaPage) { teslaPreview.unmount(); teslaPage=-1; for(auto& id:teslaIds)id=""; }
+    if(i==heatPage){heatPreview.unmount();heatPage=-1;heatId="";heatSent=0;}
     if (i == livingPage) { livingPreview.unmount(); livingPage=-1; }
     if (i == previewPage) { previewRoot = nullptr; previewPage = -1; }
     if (s_pages[i].root) lv_obj_delete(s_pages[i].root);
@@ -878,6 +916,7 @@ void syncSwipeZones() {
                 (int16_t)(t.y2 - root.y1), !vol};
     }
   }
+  if(a==heatPage){n=1;z[0]={12,100,308,372,false};}
   if (a == livingPage) { n=3; for(int i=0;i<3;i++) z[i]={12,(int16_t)(14+i*154),308,(int16_t)(158+i*154),true}; }
   if (a == previewPage && previewRoot) {
     n=3;
@@ -1658,6 +1697,7 @@ void frameCatchUp() {
   updateHeaders();
   haSync();
   livingSync();
+  heatSync();
   teslaSync();
   if (previewRoot && previewVersion != deck::haStoreVersion()) {
     previewVersion=deck::haStoreVersion();
@@ -1973,6 +2013,7 @@ void deckTick() {
   qpCheckLayout();
   haSync();
   livingSync();
+  heatSync();
   teslaSync();
   httpSync();
   printerSync();
