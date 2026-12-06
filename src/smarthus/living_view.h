@@ -1,5 +1,6 @@
 #pragma once
 #include <lvgl.h>
+#include "mood_view.h"
 #include <cstdio>
 #include <initializer_list>
 namespace smarthus {
@@ -152,13 +153,13 @@ class LivingView {
     }
   }
   void lightTile(int i){
-    auto* o=panel(12,14+i*154,296,144,0x161616);
+    auto* o=panel(12,30+i*150,296,138,0x161616);
     lv_obj_set_style_radius(o,12,0);lv_obj_set_style_clip_corner(o,true,0);
     lv_obj_set_style_border_width(o,2,0);lv_obj_set_style_border_color(o,lv_color_hex(levels[i]?0x929292:0x414141),0);
     lv_obj_set_style_border_post(o,true,0);lv_obj_set_style_pad_all(o,0,0);
-    fills[i]=shape(o,0,0,296,144,0x454545);
-    shape(o,14,128,268,3,0x333333,1);
-    bars[i]=shape(o,14,128,268,3,0xffd54f,1);
+    fills[i]=shape(o,0,0,296,138,0x454545);
+    shape(o,14,122,268,3,0x333333,1);
+    bars[i]=shape(o,14,122,268,3,0xffd54f,1);
     values[i]=label(o,"",0,0,0xeeeeee,&lv_font_montserrat_40);
     lv_obj_remove_flag(values[i],LV_OBJ_FLAG_CLICKABLE);
     updateFill(i);
@@ -170,6 +171,7 @@ class LivingView {
     lv_obj_clean(root);count=0;iconCount=0;
 
     if(page==0){
+      swipeHandle(root,320);
       for(int i=0;i<3;i++)lightTile(i);
 
     }else if(page==1){
