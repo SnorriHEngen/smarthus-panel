@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 namespace smarthus {
 struct HeatState {
   float current=21.5f,target=23.5f,low=16,high=30,step=.5f;
