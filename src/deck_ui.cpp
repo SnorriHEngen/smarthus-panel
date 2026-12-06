@@ -478,6 +478,20 @@ static void teslaSync(){
   }
   if(teslaPage>=0&&teslaPreview.sync(active,ready))s_pages[teslaPage].stale=true;
 }
+static smarthus::MoodView moodPreview;
+static int moodPage=-1;
+static String moodStateId,moodScriptId;
+static uint32_t moodSent=0;
+static void moodSend(int i){
+  if(i<0||i>=4||deck::haLink()!=deck::HA_CONNECTED||!moodScriptId.length()||(moodSent&&millis()-moodSent<1000))return;
+  if(deck::haCallService("script","turn_on",moodScriptId,String("{\"variables\":{\"stemning\":\"")+smarthus::MoodView::names[i]+"\"}}"))moodSent=millis();
+}
+static void moodSync(){
+  if(moodPage<0)return;
+  deck::HaEntity e;bool ready=deck::haLink()==deck::HA_CONNECTED&&deck::haGetEntity(moodStateId,e)&&e.known&&e.state!="unknown"&&e.state!="unavailable";
+  int active=-1;for(int i=0;i<4;i++)if(e.state==smarthus::MoodView::names[i])active=i;
+  moodPreview.sync(active,ready);
+}
 static smarthus::HeatView heatPreview;
 static int heatPage=-1;
 static String heatId;
@@ -610,6 +624,10 @@ void addTilesPage(const PageDef& def, int page, bool parked) {
 
   p.snap = parked ? nullptr : lv_draw_buf_create(w, h, LV_COLOR_FORMAT_RGB565, 0);
   p.stale = true;
+  if(moodPage<0&&!parked&&w==320&&h==480&&def.name=="Mood Preview"&&def.when.kind==WHEN_ALWAYS&&def.frames.empty()&&def.tiles.size()==2&&def.tiles[0].entity.startsWith("input_select.")&&def.tiles[1].entity.startsWith("script.")){
+    auto* overlay=lv_obj_create(p.root);lv_obj_remove_style_all(overlay);lv_obj_set_size(overlay,w,h);lv_obj_set_pos(overlay,0,0);lv_obj_set_style_bg_opa(overlay,LV_OPA_COVER,0);
+    moodStateId=def.tiles[0].entity;moodScriptId=def.tiles[1].entity;moodPreview.connect(moodSend);moodPreview.mount(overlay);moodPage=page;
+  }
   if(heatPage<0&&!parked&&w==320&&h==480&&def.name=="Heat Pump Preview"&&def.when.kind==WHEN_ALWAYS&&def.frames.empty()&&def.tiles.size()==1&&def.tiles[0].entity.startsWith("climate.")){
     auto* overlay=lv_obj_create(p.root);lv_obj_remove_style_all(overlay);lv_obj_set_size(overlay,w,h);lv_obj_set_pos(overlay,0,0);lv_obj_set_style_bg_opa(overlay,LV_OPA_COVER,0);
     heatId=def.tiles[0].entity;heatPreview.connect(heatSend);heatPreview.mount(overlay);heatPage=page;
@@ -868,6 +886,7 @@ void destroyPages(bool keepGlass = false) {
       p.glass = nullptr;
     }
     if (i == teslaPage) { teslaPreview.unmount(); teslaPage=-1; for(auto& id:teslaIds)id=""; }
+    if(i==moodPage){moodPreview.unmount();moodPage=-1;moodStateId=moodScriptId="";moodSent=0;}
     if(i==heatPage){heatPreview.unmount();heatPage=-1;heatId="";heatSent=0;}
     if (i == livingPage) { livingPreview.unmount(); livingPage=-1; }
     if (i == previewPage) { previewRoot = nullptr; previewPage = -1; }
@@ -916,8 +935,9 @@ void syncSwipeZones() {
                 (int16_t)(t.y2 - root.y1), !vol};
     }
   }
+  if(a==moodPage||a==teslaPage)n=0;
   if(a==heatPage){n=1;z[0]={12,100,308,372,false};}
-  if (a == livingPage) { n=3; for(int i=0;i<3;i++) z[i]={12,(int16_t)(14+i*154),308,(int16_t)(158+i*154),true}; }
+  if (a == livingPage) { n=3; for(int i=0;i<3;i++) z[i]={12,(int16_t)(30+i*150),308,(int16_t)(168+i*150),true}; }
   if (a == previewPage && previewRoot) {
     n=3;
     for(int i=0;i<3;++i) z[i]={(int16_t)(26+154*i),170,(int16_t)(146+154*i),206,true};
@@ -1698,6 +1718,7 @@ void frameCatchUp() {
   haSync();
   livingSync();
   heatSync();
+  moodSync();
   teslaSync();
   if (previewRoot && previewVersion != deck::haStoreVersion()) {
     previewVersion=deck::haStoreVersion();
@@ -2014,6 +2035,7 @@ void deckTick() {
   haSync();
   livingSync();
   heatSync();
+  moodSync();
   teslaSync();
   httpSync();
   printerSync();
