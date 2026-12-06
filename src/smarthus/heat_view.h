@@ -1,5 +1,6 @@
 #pragma once
 #include <lvgl.h>
+#include "mood_view.h"
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -44,7 +45,7 @@ class HeatView {
     for(int i=0;i<8;i++){if(i<s.fanCount){lv_obj_remove_flag(bars[i],LV_OBJ_FLAG_HIDDEN);color(bars[i],s.ready&&s.on&&i<=s.fan?0xffb675:0x333333);}else lv_obj_add_flag(bars[i],LV_OBJ_FLAG_HIDDEN);}
   }
   static void event(lv_event_t* e){
-    auto* v=static_cast<HeatView*>(lv_event_get_user_data(e));auto code=lv_event_get_code(e);auto* obj=lv_event_get_current_target(e);
+    auto* v=static_cast<HeatView*>(lv_event_get_user_data(e));auto code=lv_event_get_code(e);auto* obj=static_cast<lv_obj_t*>(lv_event_get_current_target(e));
     if(obj==v->wheel){
       auto* in=lv_indev_active();lv_point_t p{};if(in)lv_indev_get_point(in,&p);
       if(code==LV_EVENT_PRESSED&&in&&v->s.ready&&v->s.on&&std::isfinite(v->s.target)){v->dragging=true;v->startY=p.y;v->start=v->s.target;}
@@ -63,6 +64,7 @@ public:
   void unmount(){root=nullptr;send=nullptr;dragging=false;}
   void mount(lv_obj_t* p){
     root=p;lv_obj_set_style_bg_color(root,lv_color_hex(0x0b0b0b),0);lv_obj_remove_flag(root,LV_OBJ_FLAG_SCROLLABLE);
+    swipeHandle(root,320);
     room=label(root,0,29,320,&lv_font_montserrat_40);
     wheel=rect(root,12,100,296,272,0x101010,10);lv_obj_add_flag(wheel,LV_OBJ_FLAG_CLICKABLE);lv_obj_add_flag(wheel,LV_OBJ_FLAG_PRESS_LOCK);
     band=rect(wheel,0,100,296,72,0x302720);rect(wheel,0,100,296,1,0x68503b);rect(wheel,0,171,296,1,0x68503b);
