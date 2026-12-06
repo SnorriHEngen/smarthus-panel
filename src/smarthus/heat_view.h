@@ -72,7 +72,10 @@ public:
     for(auto e:{LV_EVENT_PRESSED,LV_EVENT_PRESSING,LV_EVENT_RELEASED,LV_EVENT_PRESS_LOST})lv_obj_add_event_cb(wheel,event,e,this);
     dot=rect(root,157,384,6,6,0x444444,3);
     auto* a=button(12);power=label(a,0,17,142,&lv_font_montserrat_40);lv_label_set_text(power,LV_SYMBOL_POWER);
-    auto* b=button(166);fan=label(b,0,4,142,&lv_font_montserrat_28);lv_label_set_text(fan,LV_SYMBOL_REFRESH);
+    auto* b=button(166);fan=label(b,0,4,142,&lv_font_montserrat_28);lv_label_set_text(fan,"");
+    // Four rounded fan blades around a central hub.
+    for(int i=0;i<4;i++){auto* blade=rect(b,0,0,8,15,0xcccccc,4);lv_obj_set_pos(blade,i==0?67:i==1?77:i==2?67:57,i==0?5:i==1?18:i==2?27:18);if(i==1||i==3)lv_obj_set_size(blade,15,8);}
+    rect(b,67,19,8,8,0xcccccc,4);
     for(int i=0;i<8;i++)bars[i]=rect(b,37+i*9,55-i*2,5,5+i*2,0x333333,1);
     paint();
   }
