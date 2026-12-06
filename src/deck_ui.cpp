@@ -498,12 +498,11 @@ static void livingSend(int kind,int i,int value) {
 }
 static void livingSync() {
   if(livingPage<0||!livingIds[0].length()||touchIsDown()||millis()-livingSentAt<800)return;
-  int l[3],t[2];bool en[2];
-  for(int i=0;i<5;i++){
+  int l[3],t[2]={44,44};bool en[2]={false,false};
+  for(int i=0;i<3;i++){
     deck::HaEntity e;
     if(!deck::haGetEntity(livingIds[i],e)||!e.known||e.state=="unavailable"||e.state=="unknown")return;
     if(i<3)l[i]=e.state=="on"?(e.brightness<0?100:std::max(1,(e.brightness*100+127)/255)):0;
-    else {if(isnan(e.target))return;t[i-3]=int(e.target*2+0.5f);en[i-3]=e.state!="off";}
   }
   livingPreview.sync(l,t,en);
 }
@@ -587,8 +586,8 @@ void addTilesPage(const PageDef& def, int page, bool parked) {
     lv_obj_set_pos(overlay,0,0);
     lv_obj_set_style_bg_opa(overlay,LV_OPA_COVER,0);
     for(auto& id:livingIds)id="";
-    if(def.tiles.size()==5){bool valid=true;for(int i=0;i<5;i++)if(!def.tiles[i].entity.startsWith(i<3?"light.":"climate."))valid=false;
-      if(valid){for(int i=0;i<5;i++)livingIds[i]=def.tiles[i].entity;livingPreview.connect(livingSend);}}
+    if(def.tiles.size()==3 || def.tiles.size()==5){bool valid=true;for(int i=0;i<3;i++)if(!def.tiles[i].entity.startsWith("light."))valid=false;
+      if(valid){for(int i=0;i<3;i++)livingIds[i]=def.tiles[i].entity;livingPreview.connect(livingSend);}}
     livingPreview.mount(overlay);
     livingPage=page;
   }
