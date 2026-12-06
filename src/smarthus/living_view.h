@@ -118,7 +118,7 @@ class LivingView {
   }
   void updateFill(int i){
     lv_label_set_text_fmt(values[i],"%d%%",levels[i]);
-    lv_obj_set_style_text_color(values[i],lv_color_hex(levels[i]?0xeeeeee:0x777777),0);
+    lv_obj_set_style_text_color(values[i],lv_color_hex(levels[i]?0x999999:0x555555),0);
     lv_obj_center(values[i]);
     lv_obj_set_width(fills[i],296*levels[i]/100);
     lv_obj_set_width(bars[i],268*levels[i]/100);
@@ -158,7 +158,7 @@ class LivingView {
     lv_obj_set_style_border_post(o,true,0);lv_obj_set_style_pad_all(o,0,0);
     fills[i]=shape(o,0,0,296,144,0x454545);
     shape(o,14,128,268,3,0x333333,1);
-    bars[i]=shape(o,14,128,268,3,0xdddddd,1);
+    bars[i]=shape(o,14,128,268,3,0xffd54f,1);
     values[i]=label(o,"",0,0,0xeeeeee,&lv_font_montserrat_40);
     lv_obj_remove_flag(values[i],LV_OBJ_FLAG_CLICKABLE);
     updateFill(i);
