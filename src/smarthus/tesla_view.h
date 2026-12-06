@@ -1,5 +1,6 @@
 #pragma once
 #include <lvgl.h>
+#include "mood_view.h"
 #include "tesla_asset_generated.h"
 namespace smarthus {
 class TeslaView {
@@ -76,6 +77,7 @@ public:
     lv_obj_set_style_bg_color(root,lv_color_hex(0x000000),0);
     lv_obj_set_style_bg_opa(root,LV_OPA_COVER,0);
     lv_obj_remove_flag(root,LV_OBJ_FLAG_SCROLLABLE);
+    swipeHandle(root,480);
     initMask(0,lockClosed);initMask(1,lockOpen);initMask(2,heatIcon);
     initMask(3,hoodIcon);initMask(4,trunkIcon);
     hit(0,28,40,170,112);hit(1,282,40,170,112);
