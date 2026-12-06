@@ -878,7 +878,7 @@ void syncSwipeZones() {
                 (int16_t)(t.y2 - root.y1), !vol};
     }
   }
-  if (a == livingPage) { n=1; z[0]={12,76,308,434,true}; }
+  if (a == livingPage) { n=3; for(int i=0;i<3;i++) z[i]={12,(int16_t)(14+i*154),308,(int16_t)(158+i*154),true}; }
   if (a == previewPage && previewRoot) {
     n=3;
     for(int i=0;i<3;++i) z[i]={(int16_t)(26+154*i),170,(int16_t)(146+154*i),206,true};
