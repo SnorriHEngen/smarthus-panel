@@ -446,6 +446,7 @@ static int livingPage = -1;
 static smarthus::TeslaView teslaPreview;
 static int teslaPage = -1;
 static String teslaIds[4];
+static String teslaBatteryId;
 static uint32_t teslaPending[4]={};
 static uint32_t teslaSent[4]={};
 static bool teslaState(int i, bool& active) {
@@ -459,7 +460,7 @@ static bool teslaState(int i, bool& active) {
   return e.state=="closed" || (i==3 && active);
 }
 static void teslaSend(int i){
-  if(i<0||i>=4||teslaPending[i]|| (teslaSent[i] && millis()-teslaSent[i]<3000))return;
+  if(i<0||i>=4||i==2||teslaPending[i]|| (teslaSent[i] && millis()-teslaSent[i]<3000))return;
   bool active;
   if(!teslaState(i,active))return;
   const char* domain=i==0?"lock":i==1?"switch":"cover";
@@ -476,7 +477,13 @@ static void teslaSync(){
     }
     ready[i]=teslaState(i,active[i])&&!teslaPending[i]&&(!teslaSent[i]||millis()-teslaSent[i]>=3000);
   }
-  if(teslaPage>=0&&teslaPreview.sync(active,ready))s_pages[teslaPage].stale=true;
+  if(teslaPage>=0){
+    int battery=-1;deck::HaEntity e;
+    if(deck::haLink()==deck::HA_CONNECTED&&teslaBatteryId.length()&&deck::haGetEntity(teslaBatteryId,e)&&e.known){
+      char* end=nullptr;const char* raw=e.state.c_str();float v=strtof(raw,&end);if(end!=raw&&*end=='\0'&&isfinite(v)&&v>=0&&v<=100)battery=(int)roundf(v);
+    }
+    bool changed=teslaPreview.sync(active,ready);changed|=teslaPreview.syncBattery(battery);if(changed)s_pages[teslaPage].stale=true;
+  }
 }
 static smarthus::MoodView moodPreview;
 static int moodPage=-1;
@@ -652,13 +659,13 @@ void addTilesPage(const PageDef& def, int page, bool parked) {
     lv_obj_remove_style_all(overlay);
     lv_obj_set_size(overlay,w,h);lv_obj_set_pos(overlay,0,0);
     for(auto& id:teslaIds)id="";
-    const char* domains[]={"lock.","switch.","cover.","cover."};
-    bool valid=def.tiles.size()==4;
-    if(valid)for(int i=0;i<4;i++){
-      if(!def.tiles[i].entity.startsWith(domains[i])||def.tiles[i].when.kind!=WHEN_ALWAYS)valid=false;
-      for(int j=0;j<i;j++)if(def.tiles[i].entity==def.tiles[j].entity)valid=false;
+    teslaBatteryId="";
+    if(def.tiles.size()==4){
+      const char* domains[]={"lock.","cover.","switch.","sensor."};
+      bool valid=true;for(int i=0;i<4;i++)if(!def.tiles[i].entity.startsWith(domains[i])||def.tiles[i].when.kind!=WHEN_ALWAYS)valid=false;
+      if(valid){teslaIds[0]=def.tiles[0].entity;teslaIds[3]=def.tiles[1].entity;teslaIds[1]=def.tiles[2].entity;teslaBatteryId=def.tiles[3].entity;}
+      else if(def.tiles[0].entity.startsWith("lock.")&&def.tiles[1].entity.startsWith("switch.")&&def.tiles[3].entity.startsWith("cover.")){teslaIds[0]=def.tiles[0].entity;teslaIds[1]=def.tiles[1].entity;teslaIds[3]=def.tiles[3].entity;}
     }
-    if(valid)for(int i=0;i<4;i++)teslaIds[i]=def.tiles[i].entity;
     teslaPreview.connect(teslaSend);
     teslaPreview.mount(overlay);teslaPage=page;
   }
@@ -885,7 +892,7 @@ void destroyPages(bool keepGlass = false) {
       c.buffer = p.glass;
       p.glass = nullptr;
     }
-    if (i == teslaPage) { teslaPreview.unmount(); teslaPage=-1; for(auto& id:teslaIds)id=""; }
+    if (i == teslaPage) { teslaPreview.unmount(); teslaPage=-1; teslaBatteryId=""; for(auto& id:teslaIds)id=""; }
     if(i==moodPage){moodPreview.unmount();moodPage=-1;moodStateId=moodScriptId="";moodSent=0;}
     if(i==heatPage){heatPreview.unmount();heatPage=-1;heatId="";heatSent=0;}
     if (i == livingPage) { livingPreview.unmount(); livingPage=-1; }
