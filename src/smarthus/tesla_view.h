@@ -7,6 +7,8 @@ class TeslaView {
   lv_obj_t* root=nullptr;
   lv_obj_t* batteryLabel=nullptr,*batteryFill=nullptr;
   int battery=-1;
+  lv_obj_t* launcher=nullptr,*controls=nullptr;
+  static void navigate(lv_event_t* e){auto* v=static_cast<TeslaView*>(lv_event_get_user_data(e));bool open=lv_event_get_current_target(e)==v->launcher;if(open){lv_obj_add_flag(v->launcher,LV_OBJ_FLAG_HIDDEN);lv_obj_remove_flag(v->controls,LV_OBJ_FLAG_HIDDEN);}else{lv_obj_add_flag(v->controls,LV_OBJ_FLAG_HIDDEN);lv_obj_remove_flag(v->launcher,LV_OBJ_FLAG_HIDDEN);}}
   lv_obj_t* icons[4]{};
   lv_image_dsc_t masks[5]{};
   bool locked=true, heated=false, frunk=false, boot=false;
@@ -81,18 +83,28 @@ public:
     lv_obj_set_style_bg_color(root,lv_color_hex(0x000000),0);
     lv_obj_set_style_bg_opa(root,LV_OPA_COVER,0);
     lv_obj_remove_flag(root,LV_OBJ_FLAG_SCROLLABLE);
-    swipeHandle(root,480);
+    auto* screenRoot=root;
+    controls=box(0,24,480,296,0x000000);lv_obj_set_style_pad_all(controls,0,0);root=controls;
     initMask(0,lockClosed);initMask(1,lockOpen);initMask(2,heatIcon);
     initMask(3,hoodIcon);initMask(4,trunkIcon);
-    hit(0,8,176,110,132);hit(3,126,176,110,132);hit(1,244,176,110,132);
-    makeIcon(0,15,206);makeIcon(3,133,206);makeIcon(1,251,206);
-    auto* b=box(362,176,110,132,0x10151b,23,1);
+    hit(0,8,152,110,132);hit(3,126,152,110,132);hit(1,244,152,110,132);
+    makeIcon(0,15,182);makeIcon(3,133,182);makeIcon(1,251,182);
+    auto* b=box(362,152,110,132,0x10151b,23,1);
     batteryLabel=lv_label_create(b);lv_obj_set_style_text_font(batteryLabel,&lv_font_montserrat_28,0);lv_obj_set_style_text_color(batteryLabel,lv_color_hex(0xeeeeee),0);
     auto* track=lv_obj_create(b);lv_obj_remove_style_all(track);lv_obj_set_pos(track,16,86);lv_obj_set_size(track,76,7);lv_obj_set_style_bg_color(track,lv_color_hex(0x333333),0);lv_obj_set_style_bg_opa(track,LV_OPA_COVER,0);lv_obj_set_style_radius(track,3,0);lv_obj_remove_flag(track,LV_OBJ_FLAG_SCROLLABLE);
     batteryFill=lv_obj_create(track);lv_obj_remove_style_all(batteryFill);lv_obj_set_pos(batteryFill,0,0);lv_obj_set_height(batteryFill,7);lv_obj_set_style_bg_color(batteryFill,lv_color_hex(0x79b68a),0);lv_obj_set_style_bg_opa(batteryFill,LV_OPA_COVER,0);lv_obj_set_style_radius(batteryFill,3,0);
     battery=-2;syncBattery(send?-1:78);
     paint();
+    auto* back=box(8,6,48,40,0x161616,10,1);lv_obj_add_flag(back,LV_OBJ_FLAG_CLICKABLE);
+    auto* arrow=lv_label_create(back);lv_label_set_text(arrow,LV_SYMBOL_LEFT);lv_obj_set_style_text_color(arrow,lv_color_hex(0xeeeeee),0);lv_obj_center(arrow);lv_obj_add_event_cb(back,navigate,LV_EVENT_CLICKED,this);
+    root=screenRoot;
+    launcher=box(160,88,160,144,0x000000);lv_obj_add_flag(launcher,LV_OBJ_FLAG_CLICKABLE);
+    logo.header.magic=LV_IMAGE_HEADER_MAGIC;logo.header.cf=LV_COLOR_FORMAT_A8;logo.header.w=64;logo.header.h=64;logo.header.stride=64;logo.data_size=sizeof(teslaLogo);logo.data=teslaLogo;
+    auto* image=lv_image_create(launcher);lv_image_set_src(image,&logo);lv_obj_set_style_image_recolor(image,lv_color_hex(0xffffff),0);lv_obj_set_style_image_recolor_opa(image,LV_OPA_COVER,0);lv_obj_remove_flag(image,LV_OBJ_FLAG_CLICKABLE);lv_image_set_scale(image,512);lv_obj_center(image);
+    lv_obj_add_event_cb(launcher,navigate,LV_EVENT_CLICKED,this);
+    lv_obj_add_flag(controls,LV_OBJ_FLAG_HIDDEN);
+    swipeHandle(root,480);
   }
-  void unmount(){root=nullptr;send=nullptr;}
+  void unmount(){root=nullptr;launcher=nullptr;controls=nullptr;send=nullptr;}
 };
 }
