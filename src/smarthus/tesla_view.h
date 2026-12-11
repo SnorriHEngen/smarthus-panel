@@ -5,6 +5,8 @@
 namespace smarthus {
 class TeslaView {
   lv_obj_t* root=nullptr;
+  lv_obj_t* batteryLabel=nullptr,*batteryFill=nullptr;
+  int battery=-1;
   lv_obj_t* icons[4]{};
   lv_image_dsc_t masks[5]{};
   bool locked=true, heated=false, frunk=false, boot=false;
@@ -58,6 +60,7 @@ class TeslaView {
   void paint(){
     lv_image_set_src(icons[0],&masks[locked?0:1]);
     for(int i=0;i<4;i++){
+      if(i==2)continue;
       unsigned color=!ready[i]?0x555555:((i==1&&heated)||(i==2&&frunk)||(i==3&&boot))?0x90d9ff:0xeeeeee;
       lv_obj_set_style_image_recolor(icons[i],lv_color_hex(color),0);
       lv_obj_set_style_border_color(tiles[i],lv_color_hex(!ready[i]?0x353b42:color==0x90d9ff?0x90d9ff:0x8d969f),0);
@@ -65,6 +68,7 @@ class TeslaView {
   }
 public:
   void connect(Send cb){send=cb;}
+  bool syncBattery(int value){if(!root||battery==value)return false;battery=value;if(value<0)lv_label_set_text(batteryLabel,"--%");else lv_label_set_text_fmt(batteryLabel,"%d%%",value);lv_obj_center(batteryLabel);lv_obj_set_y(batteryLabel,35);lv_obj_set_width(batteryFill,value<0?0:76*value/100);return true;}
   bool sync(const bool* active,const bool* enabled){
     if(!root)return false;
     bool changed=locked!=active[0]||heated!=active[1]||frunk!=active[2]||boot!=active[3];
@@ -80,18 +84,13 @@ public:
     swipeHandle(root,480);
     initMask(0,lockClosed);initMask(1,lockOpen);initMask(2,heatIcon);
     initMask(3,hoodIcon);initMask(4,trunkIcon);
-    hit(0,28,40,170,112);hit(1,282,40,170,112);
-    hit(2,28,168,170,112);hit(3,282,168,170,112);
-    makeIcon(0,65,60);makeIcon(1,319,60);
-    makeIcon(2,65,188);makeIcon(3,319,188);
-    logo.header.magic=LV_IMAGE_HEADER_MAGIC;logo.header.cf=LV_COLOR_FORMAT_A8;
-    logo.header.w=64;logo.header.h=64;logo.header.stride=64;
-    logo.data_size=sizeof(teslaLogo);logo.data=teslaLogo;
-    auto* image=lv_image_create(root);lv_image_set_src(image,&logo);
-    lv_obj_set_pos(image,208,128);
-    lv_obj_set_style_image_recolor(image,lv_color_hex(0xffffff),0);
-    lv_obj_set_style_image_recolor_opa(image,LV_OPA_COVER,0);
-    lv_obj_remove_flag(image,LV_OBJ_FLAG_CLICKABLE);
+    hit(0,8,176,110,132);hit(3,126,176,110,132);hit(1,244,176,110,132);
+    makeIcon(0,15,206);makeIcon(3,133,206);makeIcon(1,251,206);
+    auto* b=box(362,176,110,132,0x10151b,23,1);
+    batteryLabel=lv_label_create(b);lv_obj_set_style_text_font(batteryLabel,&lv_font_montserrat_28,0);lv_obj_set_style_text_color(batteryLabel,lv_color_hex(0xeeeeee),0);
+    auto* track=lv_obj_create(b);lv_obj_remove_style_all(track);lv_obj_set_pos(track,16,86);lv_obj_set_size(track,76,7);lv_obj_set_style_bg_color(track,lv_color_hex(0x333333),0);lv_obj_set_style_bg_opa(track,LV_OPA_COVER,0);lv_obj_set_style_radius(track,3,0);lv_obj_remove_flag(track,LV_OBJ_FLAG_SCROLLABLE);
+    batteryFill=lv_obj_create(track);lv_obj_remove_style_all(batteryFill);lv_obj_set_pos(batteryFill,0,0);lv_obj_set_height(batteryFill,7);lv_obj_set_style_bg_color(batteryFill,lv_color_hex(0x79b68a),0);lv_obj_set_style_bg_opa(batteryFill,LV_OPA_COVER,0);lv_obj_set_style_radius(batteryFill,3,0);
+    battery=-2;syncBattery(send?-1:78);
     paint();
   }
   void unmount(){root=nullptr;send=nullptr;}
