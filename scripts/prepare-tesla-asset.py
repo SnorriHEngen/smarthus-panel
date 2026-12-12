@@ -61,7 +61,7 @@ with out.open("a") as f:
     f.write("alignas(4) static const uint8_t teslaLogo[] = {"+",".join(map(str,im.tobytes()))+"};\n")
 
 # Original dashboard car, composited on black at native display resolution.
-car=Image.open(BytesIO(base64.b64decode((root/"assets/tesla-car.webp.b64").read_text()))).convert("RGBA")
+car=Image.open(BytesIO(base64.b64decode((root/"assets/tesla-retro-dashboard.webp.b64").read_text()))).convert("RGBA")
 car=car.crop(car.getbbox())
 car.thumbnail((270,126),Image.Resampling.LANCZOS)
 bg=Image.new("RGBA",(270,126),(0,0,0,255))
