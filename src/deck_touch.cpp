@@ -131,13 +131,10 @@ void touchTask(void*) {
           Src a, b;
           int so, idxA;
           if (deckPageSwipe() && uiTryBeginSwipe(d, false, a, b, so, idxA)) {
-            if (compBeginDrag(a, b, so, idxA, false)) {
+            {
               state = G_DRAG;
               const int w = logicalW();
               drag = {false, false, so, d > 0 ? w : 0, w, so, (int8_t)d};
-            } else {
-              uiSwipeAborted();
-              state = G_WAIT;
             }
           } else {
             state = uiSwipeOwnsTouch() ? G_EAT : G_PASS;
@@ -169,13 +166,10 @@ void touchTask(void*) {
             Src a, b;
             int so, idxA;
             if (deckPageSwipe() && uiTryBeginSwipe(d, true, a, b, so, idxA)) {
-              if (compBeginDrag(a, b, so, idxA, true)) {
+              {
                 state = G_DRAG;
                 const int h = logicalH();
                 drag = {true, false, so, d > 0 ? h : 0, h, so, (int8_t)d};
-              } else {
-                uiSwipeAborted();
-                state = G_WAIT;
               }
             } else if (uiSwipeOwnsTouch()) {
               state = G_EAT;
@@ -193,7 +187,7 @@ void touchTask(void*) {
         if (off < 0) off = 0;
         if (off > drag.range) off = drag.range;
         drag.off = off;
-        compDrag(off);
+        if (drag.panel) compDrag(off);
       }
       publish(x, y, (state == G_PENDING || state == G_PASS) && !s_suppress, took);
       continue;
@@ -231,7 +225,8 @@ void touchTask(void*) {
         }
         if (dur < SLIDE_MIN_MS) dur = SLIDE_MIN_MS;
         if (dur > SLIDE_MAX_MS) dur = SLIDE_MAX_MS;
-        compRelease(target, dur, commit ? drag.landing : 0);
+        if (drag.panel) compRelease(target, dur, commit ? drag.landing : 0);
+        else uiFinishDirectSwipe(commit);
       }
       touchNoteActivity();
       s_down = false;

@@ -1,6 +1,9 @@
 // Guition JC3248W535 deck UI. See deck_ui.h for the threading contract.
 #include "deck_ui_int.h"
 #include "smarthus/room_view.h"
+#include "smarthus/living_view.h"
+#include "smarthus/heat_view.h"
+#include "smarthus/tesla_view.h"
 #include "deck_ha.h"
 #include <src/misc/lv_anim_private.h>  // lv_anim_enable_vsync_mode
 #include <src/core/lv_refr_private.h>     // snapBand
@@ -438,6 +441,127 @@ static PreviewRoom previewModel;
 static smarthus::RoomView previewView(previewModel);
 static lv_obj_t* previewRoot = nullptr;
 static int previewPage = -1;
+static smarthus::LivingView livingPreview;
+static int livingPage = -1;
+static smarthus::TeslaView teslaPreview;
+static int teslaPage = -1;
+static String teslaIds[4];
+static String teslaBatteryId,teslaLocationId;
+static bool teslaHome(){deck::HaEntity e;return deck::haLink()==deck::HA_CONNECTED&&teslaLocationId.length()&&deck::haGetEntity(teslaLocationId,e)&&e.known&&e.state=="home";}
+static uint32_t teslaPending[4]={};
+static uint32_t teslaSent[4]={};
+static bool teslaState(int i, bool& active) {
+  active=false;
+  deck::HaEntity e;
+  if(deck::haLink()!=deck::HA_CONNECTED || !teslaIds[i].length() ||
+     !deck::haGetEntity(teslaIds[i],e)||!e.known)return false;
+  if(i==0){active=e.state=="locked";return active||e.state=="unlocked";}
+  if(i==1){active=e.state=="on";return active||e.state=="off";}
+  active=e.state=="open";
+  return e.state=="closed" || (i==3 && active);
+}
+static void teslaSend(int i){
+  if(!teslaHome()||i<0||i>=4||i==2||teslaPending[i]|| (teslaSent[i] && millis()-teslaSent[i]<3000))return;
+  bool active;
+  if(!teslaState(i,active))return;
+  const char* domain=i==0?"lock":i==1?"switch":"cover";
+  const char* service=i==0?(active?"unlock":"lock"):i==1?(active?"turn_off":"turn_on"):i==3&&active?"close_cover":"open_cover";
+  teslaPending[i]=deck::haCallServiceTracked(domain,service,teslaIds[i],"{}");
+  if(teslaPending[i])teslaSent[i]=millis();
+}
+static void teslaSync(){
+  bool active[4]={},ready[4]={};
+  for(int i=0;i<4;i++){
+    if(teslaPending[i]){
+      deck::HaCallResult result;
+      if(deck::haTakeCallResult(teslaPending[i],result))teslaPending[i]=0;
+    }
+    ready[i]=teslaState(i,active[i])&&teslaHome()&&!teslaPending[i]&&(!teslaSent[i]||millis()-teslaSent[i]>=3000);
+  }
+  if(teslaPage>=0){
+    int battery=-1;deck::HaEntity e;
+    if(deck::haLink()==deck::HA_CONNECTED&&teslaBatteryId.length()&&deck::haGetEntity(teslaBatteryId,e)&&e.known){
+      char* end=nullptr;const char* raw=e.state.c_str();float v=strtof(raw,&end);if(end!=raw&&*end=='\0'&&isfinite(v)&&v>=0&&v<=100)battery=(int)roundf(v);
+    }
+    bool changed=teslaPreview.sync(active,ready);changed|=teslaPreview.syncBattery(battery);if(changed)s_pages[teslaPage].stale=true;
+  }
+}
+static smarthus::MoodView moodPreview;
+static int moodPage=-1;
+static String moodStateId,moodScriptId;
+static uint32_t moodSent=0;
+static void moodSend(int i){
+  if(i<0||i>=4||deck::haLink()!=deck::HA_CONNECTED||!moodScriptId.length()||(moodSent&&millis()-moodSent<1000))return;
+  if(deck::haCallService("script","turn_on",moodScriptId,String("{\"variables\":{\"stemning\":\"")+smarthus::MoodView::names[i]+"\"}}"))moodSent=millis();
+}
+static void moodSync(){
+  if(moodPage<0)return;
+  deck::HaEntity e;bool ready=deck::haLink()==deck::HA_CONNECTED&&deck::haGetEntity(moodStateId,e)&&e.known&&e.state!="unknown"&&e.state!="unavailable";
+  int active=-1;for(int i=0;i<4;i++)if(e.state==smarthus::MoodView::names[i])active=i;
+  moodPreview.sync(active,ready);
+}
+static smarthus::HeatView heatPreview;
+static int heatPage=-1;
+static String heatId;
+static uint32_t heatSent=0;
+static std::vector<String> heatFans(const String& modes){
+  std::vector<String> out;
+  int pos=0;
+  while(pos<(int)modes.length()&&out.size()<8){int end=modes.indexOf('\n',pos);if(end<0)end=modes.length();if(end>pos)out.push_back(modes.substring(pos,end));pos=end+1;}
+  return out;
+}
+static void heatSend(int kind,float value){
+  deck::HaEntity e;
+  if(deck::haLink()!=deck::HA_CONNECTED||!deck::haGetEntity(heatId,e)||!e.known||e.state=="unknown"||e.state=="unavailable")return;
+  String service,data;
+  if(kind==0&&e.state!="off"&&isfinite(value)){service="set_temperature";data=String("{\"temperature\":")+String(value,2)+"}";}
+  else if(kind==1){String mode=value?"heat":"off";if((","+e.hvacModes+",").indexOf(","+mode+",")<0)return;service="set_hvac_mode";data=String("{\"hvac_mode\":\"")+mode+"\"}";}
+  else if(kind==2&&e.state!="off"){auto modes=heatFans(e.fanModes);int i=(int)value;if(i<0||i>=(int)modes.size())return;service="set_fan_mode";JsonDocument doc;doc["fan_mode"]=modes[i];serializeJson(doc,data);}
+  else return;
+  if(deck::haCallService("climate",service,heatId,data))heatSent=millis();
+}
+static void heatSync(){
+  if(heatPage<0||touchIsDown()||(heatSent&&millis()-heatSent<1500))return;
+  deck::HaEntity e;smarthus::HeatState s;
+  s.ready=deck::haLink()==deck::HA_CONNECTED&&deck::haGetEntity(heatId,e)&&e.known&&e.state!="unknown"&&e.state!="unavailable";
+  s.current=s.ready?e.current:NAN;s.target=s.ready?e.target:NAN;
+  s.on=s.ready&&e.state!="off";s.heating=s.ready&&e.hvacAction=="heating";
+  s.power=s.ready&&(","+e.hvacModes+",").indexOf(",heat,")>=0&&(","+e.hvacModes+",").indexOf(",off,")>=0;
+  if(isfinite(e.tempMin))s.low=e.tempMin;if(isfinite(e.tempMax))s.high=e.tempMax;if(isfinite(e.tempStep)&&e.tempStep>0)s.step=e.tempStep;
+  auto modes=heatFans(e.fanModes);s.fanCount=s.ready?modes.size():0;s.fan=-1;
+  for(int i=0;i<s.fanCount;i++)if(modes[i]==e.fanMode)s.fan=i;
+  heatPreview.sync(s);
+}
+static String livingIds[5];
+static uint32_t livingSentAt=0;
+static void livingSend(int kind,int i,int value) {
+  if(i<0 || i>=(kind==0?3:2)) return;
+  const String& id=livingIds[kind==0?i:i+3];
+  deck::HaEntity e;
+  if(!deck::haGetEntity(id,e)||!e.known||e.state=="unavailable"||e.state=="unknown") return;
+  livingSentAt=millis();
+  if(kind==0) {
+    deck::haCallService("light",value?"turn_on":"turn_off",id,value?String("{\"brightness_pct\":")+value+"}":"{}");
+  } else if(kind==1) {
+    float t=value/2.0f;
+    if((!isnan(e.tempMin)&&t<e.tempMin)||(!isnan(e.tempMax)&&t>e.tempMax))return;
+    deck::haCallService("climate","set_temperature",id,String("{\"temperature\":")+String(t,1)+"}");
+  } else {
+    if(value && (","+e.hvacModes+",").indexOf(",heat,")<0)return;
+    deck::haCallService("climate","set_hvac_mode",id,value?"{\"hvac_mode\":\"heat\"}":"{\"hvac_mode\":\"off\"}");
+  }
+}
+static void livingSync() {
+  if(livingPage<0||!livingIds[0].length()||touchIsDown()||millis()-livingSentAt<800)return;
+  int l[3],t[2]={44,44};bool en[2]={false,false};
+  for(int i=0;i<3;i++){
+    deck::HaEntity e;
+    if(!deck::haGetEntity(livingIds[i],e)||!e.known||e.state=="unavailable"||e.state=="unknown")return;
+    if(i<3)l[i]=e.state=="on"?(e.brightness<0?100:std::max(1,(e.brightness*100+127)/255)):0;
+  }
+  livingPreview.sync(l,t,en);
+}
+
 static uint32_t previewVersion = 0;
 
 void addTilesPage(const PageDef& def, int page, bool parked) {
@@ -508,6 +632,45 @@ void addTilesPage(const PageDef& def, int page, bool parked) {
 
   p.snap = parked ? nullptr : lv_draw_buf_create(w, h, LV_COLOR_FORMAT_RGB565, 0);
   p.stale = true;
+  if(moodPage<0&&!parked&&w==320&&h==480&&def.name=="Mood Preview"&&def.when.kind==WHEN_ALWAYS&&def.frames.empty()&&def.tiles.size()==2&&def.tiles[0].entity.startsWith("input_select.")&&def.tiles[1].entity.startsWith("script.")){
+    auto* overlay=lv_obj_create(p.root);lv_obj_remove_style_all(overlay);lv_obj_set_size(overlay,w,h);lv_obj_set_pos(overlay,0,0);lv_obj_set_style_bg_opa(overlay,LV_OPA_COVER,0);
+    moodStateId=def.tiles[0].entity;moodScriptId=def.tiles[1].entity;moodPreview.connect(moodSend);moodPreview.mount(overlay);moodPage=page;
+  }
+  if(heatPage<0&&!parked&&w==320&&h==480&&def.name=="Heat Pump Preview"&&def.when.kind==WHEN_ALWAYS&&def.frames.empty()&&def.tiles.size()==1&&def.tiles[0].entity.startsWith("climate.")){
+    auto* overlay=lv_obj_create(p.root);lv_obj_remove_style_all(overlay);lv_obj_set_size(overlay,w,h);lv_obj_set_pos(overlay,0,0);lv_obj_set_style_bg_opa(overlay,LV_OPA_COVER,0);
+    heatId=def.tiles[0].entity;heatPreview.connect(heatSend);heatPreview.mount(overlay);heatPage=page;
+  }
+  if (livingPage < 0 && !parked && w == 320 && h == 480 &&
+      (def.name == "Living Preview" || def.name == "Smarthus Preview") &&
+      def.when.kind == WHEN_ALWAYS && def.frames.empty()) {
+    auto* overlay = lv_obj_create(p.root);
+    lv_obj_remove_style_all(overlay);
+    lv_obj_set_size(overlay,w,h);
+    lv_obj_set_pos(overlay,0,0);
+    lv_obj_set_style_bg_opa(overlay,LV_OPA_COVER,0);
+    for(auto& id:livingIds)id="";
+    if(def.tiles.size()==3 || def.tiles.size()==5){bool valid=true;for(int i=0;i<3;i++)if(!def.tiles[i].entity.startsWith("light."))valid=false;
+      if(valid){for(int i=0;i<3;i++)livingIds[i]=def.tiles[i].entity;livingPreview.connect(livingSend);}}
+    livingPreview.mount(overlay);
+    livingPage=page;
+  }
+  if (teslaPage < 0 && !parked && w == 480 && h == 320 &&
+      def.name == "Tesla Preview" && def.when.kind == WHEN_ALWAYS && def.frames.empty()) {
+    auto* overlay=lv_obj_create(p.root);
+    lv_obj_remove_style_all(overlay);
+    lv_obj_set_size(overlay,w,h);lv_obj_set_pos(overlay,0,0);
+    for(auto& id:teslaIds)id="";
+    teslaBatteryId="";teslaLocationId="";
+    if(def.tiles.size()==5&&def.tiles[4].entity.startsWith("device_tracker.")&&def.tiles[4].when.kind==WHEN_ALWAYS)teslaLocationId=def.tiles[4].entity;
+    if(def.tiles.size()==4||def.tiles.size()==5){
+      const char* domains[]={"lock.","cover.","switch.","sensor."};
+      bool valid=true;for(int i=0;i<4;i++)if(!def.tiles[i].entity.startsWith(domains[i])||def.tiles[i].when.kind!=WHEN_ALWAYS)valid=false;
+      if(valid){teslaIds[0]=def.tiles[0].entity;teslaIds[3]=def.tiles[1].entity;teslaIds[1]=def.tiles[2].entity;teslaBatteryId=def.tiles[3].entity;}
+      else if(def.tiles[0].entity.startsWith("lock.")&&def.tiles[1].entity.startsWith("switch.")&&def.tiles[3].entity.startsWith("cover.")){teslaIds[0]=def.tiles[0].entity;teslaIds[1]=def.tiles[1].entity;teslaIds[3]=def.tiles[3].entity;}
+    }
+    teslaPreview.connect(teslaSend);
+    teslaPreview.mount(overlay);teslaPage=page;
+  }
   if (!previewRoot && !parked && w == 480 && h == 320 &&
       def.name == "Smarthus Preview" && def.tiles.size() == 3 &&
       def.when.kind == WHEN_ALWAYS && def.frames.empty() && s_theme != THEME_GLASS) {
@@ -731,6 +894,10 @@ void destroyPages(bool keepGlass = false) {
       c.buffer = p.glass;
       p.glass = nullptr;
     }
+    if (i == teslaPage) { teslaPreview.unmount(); teslaPage=-1; teslaBatteryId="";teslaLocationId=""; for(auto& id:teslaIds)id=""; }
+    if(i==moodPage){moodPreview.unmount();moodPage=-1;moodStateId=moodScriptId="";moodSent=0;}
+    if(i==heatPage){heatPreview.unmount();heatPage=-1;heatId="";heatSent=0;}
+    if (i == livingPage) { livingPreview.unmount(); livingPage=-1; }
     if (i == previewPage) { previewRoot = nullptr; previewPage = -1; }
     if (s_pages[i].root) lv_obj_delete(s_pages[i].root);
     if (s_pages[i].snap) lv_draw_buf_destroy(s_pages[i].snap);
@@ -777,6 +944,9 @@ void syncSwipeZones() {
                 (int16_t)(t.y2 - root.y1), !vol};
     }
   }
+  if(a==moodPage||a==teslaPage)n=0;
+  if(a==heatPage){n=1;z[0]={12,100,308,372,false};}
+  if (a == livingPage) { n=3; for(int i=0;i<3;i++) z[i]={12,(int16_t)(30+i*150),308,(int16_t)(168+i*150),true}; }
   if (a == previewPage && previewRoot) {
     n=3;
     for(int i=0;i<3;++i) z[i]={(int16_t)(26+154*i),170,(int16_t)(146+154*i),206,true};
@@ -1555,6 +1725,10 @@ void frameCatchUp() {
   s_frameSync = true;
   updateHeaders();
   haSync();
+  livingSync();
+  heatSync();
+  moodSync();
+  teslaSync();
   if (previewRoot && previewVersion != deck::haStoreVersion()) {
     previewVersion=deck::haStoreVersion();
     previewView.refresh();
@@ -1770,8 +1944,19 @@ void sparkTick() {
 
 }  // namespace deckui
 
+static int directSwipeTarget = -1;
+
 void deckTick() {
   if (!s_disp) return;
+
+  portENTER_CRITICAL(&s_mux);
+  const int directTarget = directSwipeTarget;
+  directSwipeTarget = -1;
+  portEXIT_CRITICAL(&s_mux);
+  if (directTarget >= 0) {
+    switchTo(directTarget);
+    releaseSwipe();
+  }
 
   int8_t landing;
   if (compTakeLanding(&landing)) {
@@ -1857,6 +2042,10 @@ void deckTick() {
   qpUpdateStatus(false);
   qpCheckLayout();
   haSync();
+  livingSync();
+  heatSync();
+  moodSync();
+  teslaSync();
   httpSync();
   printerSync();
   lap(PP_OTHER);
@@ -2458,6 +2647,15 @@ bool uiTryBeginSwipe(int dir, bool vertical, Src& a, Src& b, int& startOff, int&
 }
 
 void uiSwipeAborted() { releaseSwipe(); }
+
+void uiFinishDirectSwipe(bool commit) {
+  portENTER_CRITICAL(&s_mux);
+  if (sh.owned && sh.gesture == Shared::GEST_PAGE) {
+    if (commit) directSwipeTarget = sh.target;
+    else sh.owned = false;
+  }
+  portEXIT_CRITICAL(&s_mux);
+}
 
 bool uiSwipeOwnsTouch() {
   portENTER_CRITICAL(&s_mux);

@@ -57,6 +57,7 @@ struct HaEntity {
   float tempMax = NAN;
   float tempStep = NAN;
   String hvacAction;        // "heating", "cooling", "idle"...
+  String fanMode, fanModes;
   String hvacModes;         // hvac_modes joined with ',' ("off,heat,cool")
   // Media players: track, length and position in seconds (0 = unknown);
   // the position was read at mediaPosAt (epoch, 0 = unknown).
