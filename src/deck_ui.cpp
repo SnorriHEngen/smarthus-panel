@@ -446,7 +446,8 @@ static int livingPage = -1;
 static smarthus::TeslaView teslaPreview;
 static int teslaPage = -1;
 static String teslaIds[4];
-static String teslaBatteryId;
+static String teslaBatteryId,teslaLocationId;
+static bool teslaHome(){deck::HaEntity e;return deck::haLink()==deck::HA_CONNECTED&&teslaLocationId.length()&&deck::haGetEntity(teslaLocationId,e)&&e.known&&e.state=="home";}
 static uint32_t teslaPending[4]={};
 static uint32_t teslaSent[4]={};
 static bool teslaState(int i, bool& active) {
@@ -460,7 +461,7 @@ static bool teslaState(int i, bool& active) {
   return e.state=="closed" || (i==3 && active);
 }
 static void teslaSend(int i){
-  if(i<0||i>=4||i==2||teslaPending[i]|| (teslaSent[i] && millis()-teslaSent[i]<3000))return;
+  if(!teslaHome()||i<0||i>=4||i==2||teslaPending[i]|| (teslaSent[i] && millis()-teslaSent[i]<3000))return;
   bool active;
   if(!teslaState(i,active))return;
   const char* domain=i==0?"lock":i==1?"switch":"cover";
@@ -475,7 +476,7 @@ static void teslaSync(){
       deck::HaCallResult result;
       if(deck::haTakeCallResult(teslaPending[i],result))teslaPending[i]=0;
     }
-    ready[i]=teslaState(i,active[i])&&!teslaPending[i]&&(!teslaSent[i]||millis()-teslaSent[i]>=3000);
+    ready[i]=teslaState(i,active[i])&&teslaHome()&&!teslaPending[i]&&(!teslaSent[i]||millis()-teslaSent[i]>=3000);
   }
   if(teslaPage>=0){
     int battery=-1;deck::HaEntity e;
@@ -659,8 +660,9 @@ void addTilesPage(const PageDef& def, int page, bool parked) {
     lv_obj_remove_style_all(overlay);
     lv_obj_set_size(overlay,w,h);lv_obj_set_pos(overlay,0,0);
     for(auto& id:teslaIds)id="";
-    teslaBatteryId="";
-    if(def.tiles.size()==4){
+    teslaBatteryId="";teslaLocationId="";
+    if(def.tiles.size()==5&&def.tiles[4].entity.startsWith("device_tracker.")&&def.tiles[4].when.kind==WHEN_ALWAYS)teslaLocationId=def.tiles[4].entity;
+    if(def.tiles.size()==4||def.tiles.size()==5){
       const char* domains[]={"lock.","cover.","switch.","sensor."};
       bool valid=true;for(int i=0;i<4;i++)if(!def.tiles[i].entity.startsWith(domains[i])||def.tiles[i].when.kind!=WHEN_ALWAYS)valid=false;
       if(valid){teslaIds[0]=def.tiles[0].entity;teslaIds[3]=def.tiles[1].entity;teslaIds[1]=def.tiles[2].entity;teslaBatteryId=def.tiles[3].entity;}
@@ -892,7 +894,7 @@ void destroyPages(bool keepGlass = false) {
       c.buffer = p.glass;
       p.glass = nullptr;
     }
-    if (i == teslaPage) { teslaPreview.unmount(); teslaPage=-1; teslaBatteryId=""; for(auto& id:teslaIds)id=""; }
+    if (i == teslaPage) { teslaPreview.unmount(); teslaPage=-1; teslaBatteryId="";teslaLocationId=""; for(auto& id:teslaIds)id=""; }
     if(i==moodPage){moodPreview.unmount();moodPage=-1;moodStateId=moodScriptId="";moodSent=0;}
     if(i==heatPage){heatPreview.unmount();heatPage=-1;heatId="";heatSent=0;}
     if (i == livingPage) { livingPreview.unmount(); livingPage=-1; }
