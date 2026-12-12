@@ -15,7 +15,7 @@ class TeslaView {
   using Send = void (*)(int);
   Send send=nullptr;
   bool ready[4]={true,true,true,true};
-  lv_image_dsc_t logo{};
+  lv_image_dsc_t logo{},car{};
   lv_obj_t* tiles[4]{};
   struct Action { TeslaView* self; int key; };
   Action actions[4]{};
@@ -63,6 +63,7 @@ class TeslaView {
     lv_image_set_src(icons[0],&masks[locked?0:1]);
     for(int i=0;i<4;i++){
       if(i==2)continue;
+      if(ready[i])lv_obj_add_flag(tiles[i],LV_OBJ_FLAG_CLICKABLE);else lv_obj_remove_flag(tiles[i],LV_OBJ_FLAG_CLICKABLE);
       unsigned color=!ready[i]?0x555555:((i==1&&heated)||(i==2&&frunk)||(i==3&&boot))?0x90d9ff:0xeeeeee;
       lv_obj_set_style_image_recolor(icons[i],lv_color_hex(color),0);
       lv_obj_set_style_border_color(tiles[i],lv_color_hex(!ready[i]?0x353b42:color==0x90d9ff?0x90d9ff:0x8d969f),0);
@@ -70,7 +71,7 @@ class TeslaView {
   }
 public:
   void connect(Send cb){send=cb;}
-  bool syncBattery(int value){if(!root||battery==value)return false;battery=value;if(value<0)lv_label_set_text(batteryLabel,"--%");else lv_label_set_text_fmt(batteryLabel,"%d%%",value);lv_obj_center(batteryLabel);lv_obj_set_y(batteryLabel,35);lv_obj_set_width(batteryFill,value<0?0:76*value/100);return true;}
+  bool syncBattery(int value){if(!root||battery==value)return false;battery=value;if(value<0)lv_label_set_text(batteryLabel,"--%");else lv_label_set_text_fmt(batteryLabel,"%d%%",value);lv_obj_align(batteryLabel,LV_ALIGN_TOP_MID,0,48);return true;}
   bool sync(const bool* active,const bool* enabled){
     if(!root)return false;
     bool changed=locked!=active[0]||heated!=active[1]||frunk!=active[2]||boot!=active[3];
@@ -87,12 +88,12 @@ public:
     controls=box(0,24,480,296,0x000000);lv_obj_set_style_pad_all(controls,0,0);root=controls;
     initMask(0,lockClosed);initMask(1,lockOpen);initMask(2,heatIcon);
     initMask(3,hoodIcon);initMask(4,trunkIcon);
-    hit(0,8,152,110,132);hit(3,126,152,110,132);hit(1,244,152,110,132);
-    makeIcon(0,15,182);makeIcon(3,133,182);makeIcon(1,251,182);
-    auto* b=box(362,152,110,132,0x10151b,23,1);
-    batteryLabel=lv_label_create(b);lv_obj_set_style_text_font(batteryLabel,&lv_font_montserrat_28,0);lv_obj_set_style_text_color(batteryLabel,lv_color_hex(0xeeeeee),0);
-    auto* track=lv_obj_create(b);lv_obj_remove_style_all(track);lv_obj_set_pos(track,16,86);lv_obj_set_size(track,76,7);lv_obj_set_style_bg_color(track,lv_color_hex(0x333333),0);lv_obj_set_style_bg_opa(track,LV_OPA_COVER,0);lv_obj_set_style_radius(track,3,0);lv_obj_remove_flag(track,LV_OBJ_FLAG_SCROLLABLE);
-    batteryFill=lv_obj_create(track);lv_obj_remove_style_all(batteryFill);lv_obj_set_pos(batteryFill,0,0);lv_obj_set_height(batteryFill,7);lv_obj_set_style_bg_color(batteryFill,lv_color_hex(0x79b68a),0);lv_obj_set_style_bg_opa(batteryFill,LV_OPA_COVER,0);lv_obj_set_style_radius(batteryFill,3,0);
+    hit(0,8,152,148,132);hit(3,166,152,148,132);hit(1,324,152,148,132);
+    makeIcon(0,34,182);makeIcon(3,192,182);makeIcon(1,350,182);
+    car.header.magic=LV_IMAGE_HEADER_MAGIC;car.header.cf=LV_COLOR_FORMAT_RGB565;car.header.w=270;car.header.h=126;car.header.stride=540;car.data_size=sizeof(retroCar);car.data=retroCar;
+    auto* carImage=lv_image_create(root);lv_image_set_src(carImage,&car);lv_obj_set_pos(carImage,64,12);lv_obj_remove_flag(carImage,LV_OBJ_FLAG_CLICKABLE);
+    auto* b=box(338,12,134,126,0x000000);
+    batteryLabel=lv_label_create(b);lv_obj_set_style_text_font(batteryLabel,&lv_font_montserrat_40,0);lv_obj_set_style_text_color(batteryLabel,lv_color_hex(0xeeeeee),0);
     battery=-2;syncBattery(send?-1:78);
     paint();
     auto* back=box(8,6,48,40,0x161616,10,1);lv_obj_add_flag(back,LV_OBJ_FLAG_CLICKABLE);
