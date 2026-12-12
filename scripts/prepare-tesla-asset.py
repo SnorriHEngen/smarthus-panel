@@ -59,3 +59,16 @@ poly([(6,16),(15,12),(25,11),(32,19),(39,11),(49,12),(58,16),(53,21),(46,24),(45
 im=im.resize((64,64),Image.Resampling.LANCZOS)
 with out.open("a") as f:
     f.write("alignas(4) static const uint8_t teslaLogo[] = {"+",".join(map(str,im.tobytes()))+"};\n")
+
+# Original dashboard car, composited on black at native display resolution.
+car=Image.open(BytesIO(base64.b64decode((root/"assets/tesla-car.webp.b64").read_text()))).convert("RGBA")
+car=car.crop(car.getbbox())
+car.thumbnail((270,126),Image.Resampling.LANCZOS)
+bg=Image.new("RGBA",(270,126),(0,0,0,255))
+bg.alpha_composite(car,((270-car.width)//2,(126-car.height)//2))
+raw=bytearray()
+for r,g,b in bg.convert("RGB").getdata():
+    v=((r>>3)<<11)|((g>>2)<<5)|(b>>3)
+    raw.extend((v&255,v>>8))
+with out.open("a") as f:
+    f.write("alignas(4) static const uint8_t retroCar[] = {"+",".join(map(str,raw))+"};\n")
